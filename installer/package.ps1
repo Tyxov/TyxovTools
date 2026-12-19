@@ -26,6 +26,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# dotnet and ISCC write progress and warnings to stderr. PowerShell 7.4+ promotes
+# any native stderr line to a terminating error while $ErrorActionPreference is
+# Stop, which aborts a build that is actually fine. Success is judged from
+# $LASTEXITCODE below, so switch that promotion off.
+$PSNativeCommandUseErrorActionPreference = $false
+
 $RepoRoot   = Split-Path -Parent $PSScriptRoot          # ...\TyxovTools\TyxovTools
 $Project    = Join-Path $RepoRoot 'TyxovTools.csproj'
 $PublishDir = Join-Path $RepoRoot 'bin\publish\win-x64'

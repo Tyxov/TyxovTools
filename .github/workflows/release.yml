@@ -32,17 +32,40 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # package.ps1 looks for ISCC.exe in the usual install locations, which is
-      # where Chocolatey drops it on a runner.
+      # Fetched from the vendor rather than a package manager so every run
+      # compiles with the same Inno Setup. The .iss uses "x64compatible", which
+      # needs 6.3 or newer, so pinning the source matters more than speed.
       - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://jrsoftware.org/download.php/is.exe' -OutFile "$env:TEMP\innosetup.exe"
+          Start-Process "$env:TEMP\innosetup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            throw "Inno Setup did not install where expected."
+          }
 
       - name: Test
         run: dotnet test TyxovTools.Tests/TyxovTools.Tests.csproj -c Release
 
+      # Output is tee'd to a file so that a failure can be replayed into the run
+      # summary. GitHub keeps step logs behind authentication, but the summary is
+      # readable from the API, which is what makes a red run diagnosable.
       - name: Package
         shell: pwsh
-        run: ./installer/package.ps1
+        run: |
+          $code = 0
+          try {
+            ./installer/package.ps1 *>&1 | Tee-Object -FilePath package.log
+            $code = $LASTEXITCODE
+          } catch {
+            $_ | Out-String | Tee-Object -FilePath package.log -Append
+            $code = 1
+          }
+          if ($code -ne 0) {
+            "Package step failed (exit $code). Tail of package.log:" | Add-Content $env:GITHUB_STEP_SUMMARY
+            Get-Content package.log -Tail 80 | Add-Content $env:GITHUB_STEP_SUMMARY
+            exit 1
+          }
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
