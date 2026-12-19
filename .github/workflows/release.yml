@@ -55,7 +55,11 @@ jobs:
             $code = 1
           }
           if ($code -ne 0) {
-            "Package step failed (exit $code). Tail of package.log:" | Add-Content $env:GITHUB_STEP_SUMMARY
+            # Annotations, not just the summary: the summary is not exposed on
+            # the public API, while annotations are, so the tail of the log stays
+            # diagnosable from outside the browser.
+            Get-Content package.log -Tail 25 | ForEach-Object { "::error::$_" }
+            "Package step failed (exit $code)." | Add-Content $env:GITHUB_STEP_SUMMARY
             Get-Content package.log -Tail 80 | Add-Content $env:GITHUB_STEP_SUMMARY
             exit 1
           }

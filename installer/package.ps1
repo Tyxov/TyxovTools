@@ -57,6 +57,12 @@ if (-not (Test-Path -LiteralPath $exe)) {
 }
 
 $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+
+# A CI build stamps the informational version with "+<commit>" (ProductVersion
+# carries it through). Inno Setup's version fields only accept dotted numbers, so
+# an unsanitised value fails the compile on a runner even though the same build
+# works on a workstation.
+if ($version) { $version = ($version -split '\+')[0].Trim() }
 if (-not $version) { $version = '1.0.0' }
 
 # ── Locate the Inno Setup compiler ──────────────────────────────────────────
