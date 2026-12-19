@@ -1,0 +1,16 @@
+﻿<Application x:Class="TyxovTools.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Active theme palette. ThemeService replaces this entry at
+                     runtime when the theme preference changes. -->
+                <ResourceDictionary Source="Resources/Theme.Dark.xaml"/>
+                <!-- Design system. Colours are referenced as DynamicResource so
+                     they follow whichever theme dictionary is loaded. -->
+                <ResourceDictionary Source="Resources/Styles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

@@ -1,0 +1,273 @@
+<Window x:Class="TyxovTools.Views.GameOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:TyxovTools.Controls"
+        xmlns:views="clr-namespace:TyxovTools.Views"
+        Title="Tyxov Game Overlay"
+        Width="820" Height="1000"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        FontFamily="{StaticResource UIFont}"
+        Background="{x:Null}">
+
+    <!-- The Game Space status HUD: a chrome-less, always-on-top instrument bar
+         pinned to the bottom-left of the work area, mirroring the music island
+         but docked to the opposite corner. It appears when a game is launched
+         from Game Space or when the main window is minimised, and stays out of
+         the way otherwise.
+
+         The face is a slim glass panel: a single Path gives it a cut top-left
+         corner and a steep slanted right edge, black shading to amber across it,
+         with three borderless ring gauges — FPS / RAM / CPU — reading live.
+         Clicking it drops the action deck open above the bar.
+
+         Background="{x:Null}" on the Window is what keeps the empty area above
+         the bar click-through, so the desktop behind the slack is still usable.
+         The bar is anchored to the bottom-left of the window and the window's
+         height animates, so the deck grows upward from the corner and the bar
+         itself never moves.
+
+         The frame is oversized on purpose: the panel scales up to 150%, and
+         Windows clips a window to its own bounds, so the frame has to hold the
+         largest scaled deck. It is sized once and never resized — resizing a
+         layered window is what used to make the bar flicker while scaling.
+
+         The bar is welded to the bottom edge the way the music island is welded
+         to the top: square corners against the screen edge (so no round corner
+         ever pokes out where it meets the desktop). Margin -1 on the bottom
+         guarantees no hairline gap, since the window cannot draw below the
+         screen edge. -->
+
+    <Window.Resources>
+        <CubicEase x:Key="OverlayEase" EasingMode="EaseOut"/>
+
+        <!-- Plain glass tile: no chrome, just a faint plate that brightens under
+             the pointer and springs down when pressed. Used for the secondary
+             actions so the primary reads as the one that matters. -->
+        <Style x:Key="OverlayButton" TargetType="Button">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <ScaleTransform x:Name="Press" ScaleX="1" ScaleY="1"/>
+                            </Grid.RenderTransform>
+                            <Border x:Name="Plate" CornerRadius="6"
+                                    Background="#17FFFFFF"
+                                    BorderThickness="1" BorderBrush="#22FFFFFF">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Plate" Property="Background" Value="#2BFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Press"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="0.96" Duration="0:0:0.09"
+                                                             EasingFunction="{StaticResource EaseSpring}"/>
+                                            <DoubleAnimation Storyboard.TargetName="Press"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="0.96" Duration="0:0:0.09"
+                                                             EasingFunction="{StaticResource EaseSpring}"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Press"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="1" Duration="0:0:0.2"
+                                                             EasingFunction="{StaticResource EaseSpring}"/>
+                                            <DoubleAnimation Storyboard.TargetName="Press"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="1" Duration="0:0:0.2"
+                                                             EasingFunction="{StaticResource EaseSpring}"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Primary action: the app's own diagonal accent gradient, with dark ink
+             on top so it stays legible rather than washing out. -->
+        <Style x:Key="OverlayPrimaryButton" TargetType="Button" BasedOn="{StaticResource OverlayButton}">
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="#1A1024"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <ScaleTransform x:Name="Press" ScaleX="1" ScaleY="1"/>
+                            </Grid.RenderTransform>
+                            <Border x:Name="Plate" CornerRadius="6">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#FFFF9E2C" Offset="0"/>
+                                        <GradientStop Color="#FFFFB65C" Offset="0.5"/>
+                                        <GradientStop Color="#FF8B5CF6" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Plate" Property="Opacity" Value="0.9"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Press"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="0.96" Duration="0:0:0.09"
+                                                             EasingFunction="{StaticResource EaseSpring}"/>
+                                            <DoubleAnimation Storyboard.TargetName="Press"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="0.96" Duration="0:0:0.09"
+                                                             EasingFunction="{StaticResource EaseSpring}"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Press"
+                                                             Storyboard.TargetProperty="ScaleX"
+                                                             To="1" Duration="0:0:0.2"
+                                                             EasingFunction="{StaticResource EaseSpring}"/>
+                                            <DoubleAnimation Storyboard.TargetName="Press"
+                                                             Storyboard.TargetProperty="ScaleY"
+                                                             To="1" Duration="0:0:0.2"
+                                                             EasingFunction="{StaticResource EaseSpring}"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="Root"
+            Width="532" Height="76"
+            Opacity="0"
+            RenderTransformOrigin="0,1"
+            HorizontalAlignment="Left" VerticalAlignment="Bottom"
+            Margin="0,0,0,-1">
+        <Border.RenderTransform>
+            <TransformGroup>
+                <!-- Scale pivots on the bottom-left corner, so the deck always
+                     grows upward and the bar stays welded to the bottom edge. -->
+                <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1"/>
+                <!-- Starts tucked below the corner and rises into place. -->
+                <TranslateTransform x:Name="Slide" Y="76"/>
+            </TransformGroup>
+        </Border.RenderTransform>
+
+        <Grid VerticalAlignment="Bottom">
+            <StackPanel>
+                <!-- ── Settings deck: rises upward, welded to the bar ────── -->
+                <views:SettingsDeck x:Name="Deck" HorizontalAlignment="Left"/>
+
+                <!-- ── The bar itself ─────────────────────────────────────── -->
+                <Grid Height="76">
+                    <Canvas Width="532" Height="76">
+
+                        <!-- Glass body: black shading to amber across a cut
+                             top-left corner and a steep slanted right edge. -->
+                        <Path x:Name="Glass" Data="M10,0 L452,0 L532,76 L0,76 L0,10 Z">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.3">
+                                    <GradientStop Color="#E6050505" Offset="0"/>
+                                    <GradientStop Color="#D6140800" Offset="0.65"/>
+                                    <GradientStop Color="#E6FF6A00" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+
+                        <!-- Top-lit sheen over the upper half. -->
+                        <Path Data="M10,0 L452,0 L490,36 L0,36 L0,10 Z">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#26FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+
+                        <!-- Neon hairline tracing the same silhouette. -->
+                        <Path Data="M10,0.5 L452,0.5 L531.6,75.5 L0.5,75.5 L0.5,10 Z"
+                              StrokeThickness="1" Fill="Transparent">
+                            <Path.Stroke>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="#FFFF6A00" Offset="0"/>
+                                    <GradientStop Color="#B3FFB020" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Path.Stroke>
+                        </Path>
+
+                        <!-- Chunky corner bracket on the cut corner. -->
+                        <Path Data="M0,22 L0,10 L10,0 L24,0"
+                              Stroke="#FFB020" StrokeThickness="2"/>
+
+                        <!-- Bottom accent line, fading out to the right. -->
+                        <Rectangle Canvas.Left="8" Canvas.Top="73" Width="220" Height="1.5">
+                            <Rectangle.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="#FFFF6A00" Offset="0"/>
+                                    <GradientStop Color="#00FF6A00" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Rectangle.Fill>
+                        </Rectangle>
+
+                        <!-- Hairline dividers between the meters. -->
+                        <Rectangle Canvas.Left="158" Canvas.Top="14" Width="1" Height="48" Fill="#1AF2F2F2"/>
+                        <Rectangle Canvas.Left="306" Canvas.Top="14" Width="1" Height="48" Fill="#1AF2F2F2"/>
+
+                        <!-- Meters: ring plus its label and reading. -->
+                        <controls:HudGauge x:Name="FpsGauge" Canvas.Left="16"
+                                           Width="148" Height="76" Label="FPS" Maximum="144"/>
+                        <controls:HudGauge x:Name="RamGauge" Canvas.Left="164"
+                                           Width="148" Height="76" Label="RAM" Maximum="100" Suffix="%"/>
+                        <controls:HudGauge x:Name="CpuGauge" Canvas.Left="312"
+                                           Width="148" Height="76" Label="CPU" Maximum="100" Suffix="%"/>
+                    </Canvas>
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

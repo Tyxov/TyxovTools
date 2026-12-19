@@ -1,0 +1,73 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RuntimeIdentifiers>win-x86;win-x64</RuntimeIdentifiers>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <!-- Shell identity: the icon the Explorer, taskbar and shortcuts show, and
+         the version/company block that Windows surfaces in file properties and
+         in Apps & features. -->
+    <ApplicationIcon>Assets\Images\TyxovTools.ico</ApplicationIcon>
+    <AssemblyTitle>Tyxov Tools</AssemblyTitle>
+    <Product>Tyxov Tools</Product>
+    <Company>Tyxov</Company>
+    <Description>Tyxov Tools — the all-in-one Windows toolbox for gamers: system tuning, cleaning, software management, a game HUD with voice changer, and more.</Description>
+    <Copyright>Copyright © 2026 Tyxov</Copyright>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.16" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="System.Management" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TyxovTools.Tests" />
+  </ItemGroup>
+
+  <!-- Orbitron ships as a variable TTF. Embed it so the game face is there
+       even on machines where the user never installed it. -->
+  <ItemGroup>
+    <Resource Include="Assets\Fonts\Orbitron.ttf" />
+  </ItemGroup>
+
+  <!-- Loader-logo clip baked to alpha sprite-sheets. The glow was keyed off
+       its black background at build time (ffmpeg lumakey), so there is no
+       MediaElement and no runtime shader — just a flipbook. Embedded as
+       resources: the brush loads them by pack URI. -->
+  <ItemGroup>
+    <Resource Include="Assets\Video\loader-sheet.png" />
+    <Resource Include="Assets\Video\loader-mark-sheet.png" />
+  </ItemGroup>
+
+  <!-- Game Space hero art. A WPF SDK project has no default glob for image
+       files, so without this the XAML Image source resolves to nothing and the
+       hero card renders an empty gap. -->
+  <ItemGroup>
+    <Resource Include="Assets\Images\Controller.png" />
+    <Resource Include="Assets\Images\Logo.png" />
+    <Resource Include="Assets\Images\TyxovTools.ico" />
+    <Resource Include="Assets\Images\tiX5VS.png" />
+    <Resource Include="Assets\Images\tyxov_corner_topleft_thick.png" />
+    <Resource Include="Assets\Images\tyxov_corner_bottomright_thick.png" />
+  </ItemGroup>
+
+  <!-- The test project lives in a subfolder; keep it out of the app's source globs. -->
+  <ItemGroup>
+    <Compile Remove="TyxovTools.Tests\**" />
+    <Page Remove="TyxovTools.Tests\**" />
+    <ApplicationDefinition Remove="TyxovTools.Tests\**" />
+    <EmbeddedResource Remove="TyxovTools.Tests\**" />
+    <None Remove="TyxovTools.Tests\**" />
+  </ItemGroup>
+
+</Project>

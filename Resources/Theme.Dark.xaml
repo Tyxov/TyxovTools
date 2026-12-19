@@ -1,0 +1,189 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         DARK HUD  —  MIDNIGHT INDIGO + MOLTEN AMBER   (Tyxov signature)
+         Every colour here is a DynamicResource target, so the whole app
+         re-themes live by swapping this dictionary at runtime.
+
+         Look: a deep indigo-ink canvas, panels barely lighter than the canvas
+         (cohesion, not contrast), soft violet hairlines, and ONE molten-amber
+         accent that lights the active nav, primary buttons and charts. The amber
+         is bright enough that on-accent marks are drawn DARK, not white — that
+         dark-on-amber pairing is the signature tell. Violet is the second voice
+         (blooms, grid, secondary data); it is never the brand accent.
+    ════════════════════════════════════════════════════════════════════════ -->
+
+    <!-- ── Base canvas (indigo ink — cool, not the ref's warm charcoal) ── -->
+    <Color x:Key="BgDeepColor">#FF0D0A18</Color>
+
+    <!-- ── Panel fills — kept CLOSE to the canvas so there is no tone step ── -->
+    <Color x:Key="SurfaceColor">#E6171328</Color>            <!-- slab        ~90% -->
+    <Color x:Key="SurfaceElevatedColor">#FF201A38</Color>    <!-- inset well -->
+    <Color x:Key="GlassFillColor">#CC151128</Color>
+    <Color x:Key="GlassFillStrongColor">#F21C1633</Color>
+    <Color x:Key="GlassHighlightColor">#309A8FFF</Color>     <!-- violet top edge ~19% -->
+    <Color x:Key="GlassStrokeColor">#298B7DFF</Color>        <!-- violet hairline ~16% -->
+
+    <Color x:Key="SidebarColor">#F2161229</Color>
+    <Color x:Key="SidebarGlassColor">#F2161229</Color>
+    <Color x:Key="SidebarSelectedColor">#33FF9E2C</Color>    <!-- active tile, amber 20% -->
+    <Color x:Key="RowHoverColor">#14B9A6FF</Color>           <!-- hover, violet 8% -->
+    <Color x:Key="PopoverColor">#FA181330</Color>
+
+    <!-- ── Separators / hairlines ────────────────────────────────────────── -->
+    <Color x:Key="SeparatorColor">#1FB9A6FF</Color>
+    <Color x:Key="BorderSubtleColor">#14B9A6FF</Color>
+
+    <!-- ── HUD grid (faint violet lattice MainWindow tiles behind everything) ── -->
+    <Color x:Key="GridLineColor">#12B9A6FF</Color>
+
+    <!-- ── Labels (cool off-white) ───────────────────────────────────────── -->
+    <Color x:Key="TextPrimaryColor">#FFF1F0FA</Color>
+    <Color x:Key="TextSecondaryColor">#99B8B4CC</Color>      <!-- 60% -->
+    <Color x:Key="TextDimColor">#667F7A99</Color>            <!-- 40% -->
+    <Color x:Key="NavTextColor">#99B8B4CC</Color>            <!-- inactive nav -->
+
+    <!-- ── Accents — molten amber is the ONE brand accent; violet is the
+           second voice, used only for data/blooms ────────────────────────── -->
+    <Color x:Key="AccentBlueColor">#FFFF9E2C</Color>         <!-- molten amber -->
+    <Color x:Key="AccentBlueHoverColor">#FFFFBE5A</Color>
+    <Color x:Key="AccentFillColor">#26FF9E2C</Color>         <!-- amber 15% tint -->
+    <Color x:Key="AccentBorderColor">#59FF9E2C</Color>
+    <Color x:Key="AccentVoiceColor">#FF8B5CF6</Color>        <!-- violet second voice -->
+    <Color x:Key="AccentGreenColor">#FF34D399</Color>        <!-- emerald, for RAM/success -->
+
+    <!-- ── On-accent marks: amber is BRIGHT, so marks on it are drawn dark.
+           This dark-on-amber pairing is the signature tell. ── -->
+    <Color x:Key="OnAccentStrongColor">#E60D0A18</Color>
+    <Color x:Key="OnAccentMutedColor">#CC0D0A18</Color>
+    <Color x:Key="OnAccentFaintColor">#990D0A18</Color>
+
+    <!-- ── Status (each distinct from the amber accent) ───────────────────── -->
+    <Color x:Key="SuccessColor">#FF34D399</Color>
+    <Color x:Key="WarningColor">#FFFFC24B</Color>
+    <Color x:Key="DangerColor">#FFF0475F</Color>
+    <Color x:Key="WarningFillColor">#26FFC24B</Color>
+    <Color x:Key="DangerFillColor">#26F0475F</Color>
+    <Color x:Key="SuccessFillColor">#2634D399</Color>
+
+    <!-- ── Backdrop blooms (behind everything; MainWindow bakes the softness
+           into static radial gradients so nothing re-renders while scrolling) -->
+    <Color x:Key="OrbBlueColor">#4DFF9E2C</Color>            <!-- amber glow ~30% -->
+    <Color x:Key="OrbPurpleColor">#3D8B5CF6</Color>          <!-- violet glow ~24% -->
+    <Color x:Key="OrbTealColor">#3322C3B0</Color>            <!-- teal ~20% -->
+
+    <!-- ── Backdrop wash — a broad, soft indigo/violet diagonal behind the
+           blooms so panels sit on graded colour rather than flat black ── -->
+    <Color x:Key="AuroraStartColor">#262A1E4A</Color>
+    <Color x:Key="AuroraMidColor">#17130F1F</Color>
+    <Color x:Key="AuroraEndColor">#1AFF9E2C</Color>
+
+    <!-- Legacy aliases kept so older references keep resolving -->
+    <Color x:Key="GlassSurface1Color">#CC151128</Color>
+    <Color x:Key="GlassSurface2Color">#F21C1633</Color>
+    <Color x:Key="GlassBorderColor">#14B9A6FF</Color>
+    <Color x:Key="AccentGreenDimColor">#8034D399</Color>
+
+    <!-- ── Brushes ───────────────────────────────────────────────────────── -->
+    <SolidColorBrush x:Key="BackgroundBrush"      Color="{StaticResource BgDeepColor}"/>
+    <SolidColorBrush x:Key="SurfaceBrush"         Color="{StaticResource SurfaceColor}"/>
+    <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="{StaticResource SurfaceElevatedColor}"/>
+    <SolidColorBrush x:Key="GlassFillBrush"       Color="{StaticResource GlassFillColor}"/>
+    <SolidColorBrush x:Key="GlassFillStrongBrush" Color="{StaticResource GlassFillStrongColor}"/>
+    <SolidColorBrush x:Key="GlassHighlightBrush"  Color="{StaticResource GlassHighlightColor}"/>
+    <SolidColorBrush x:Key="GlassStrokeBrush"     Color="{StaticResource GlassStrokeColor}"/>
+    <SolidColorBrush x:Key="PopoverBrush"         Color="{StaticResource PopoverColor}"/>
+    <SolidColorBrush x:Key="GridLineBrush"        Color="{StaticResource GridLineColor}"/>
+
+    <SolidColorBrush x:Key="SidebarBrush"         Color="{StaticResource SidebarColor}"/>
+    <SolidColorBrush x:Key="SidebarGlassBrush"    Color="{StaticResource SidebarGlassColor}"/>
+    <SolidColorBrush x:Key="SidebarSelectedBrush" Color="{StaticResource SidebarSelectedColor}"/>
+    <SolidColorBrush x:Key="RowHoverBrush"        Color="{StaticResource RowHoverColor}"/>
+
+    <SolidColorBrush x:Key="SeparatorBrush"       Color="{StaticResource SeparatorColor}"/>
+    <SolidColorBrush x:Key="BorderBrush"          Color="{StaticResource SeparatorColor}"/>
+    <SolidColorBrush x:Key="BorderSubtleBrush"    Color="{StaticResource BorderSubtleColor}"/>
+
+    <SolidColorBrush x:Key="TextPrimaryBrush"     Color="{StaticResource TextPrimaryColor}"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush"   Color="{StaticResource TextSecondaryColor}"/>
+    <SolidColorBrush x:Key="TextDimBrush"         Color="{StaticResource TextDimColor}"/>
+    <SolidColorBrush x:Key="NavTextBrush"         Color="{StaticResource NavTextColor}"/>
+
+    <SolidColorBrush x:Key="AccentBrush"          Color="{StaticResource AccentBlueColor}"/>
+    <SolidColorBrush x:Key="AccentHoverBrush"     Color="{StaticResource AccentBlueHoverColor}"/>
+    <SolidColorBrush x:Key="AccentFillBrush"      Color="{StaticResource AccentFillColor}"/>
+    <SolidColorBrush x:Key="AccentBorderBrush"    Color="{StaticResource AccentBorderColor}"/>
+    <SolidColorBrush x:Key="AccentVoiceBrush"     Color="{StaticResource AccentVoiceColor}"/>
+    <SolidColorBrush x:Key="AccentGreenBrush"     Color="{StaticResource AccentGreenColor}"/>
+    <SolidColorBrush x:Key="OnAccentStrongBrush"  Color="{StaticResource OnAccentStrongColor}"/>
+    <SolidColorBrush x:Key="OnAccentMutedBrush"   Color="{StaticResource OnAccentMutedColor}"/>
+    <SolidColorBrush x:Key="OnAccentFaintBrush"   Color="{StaticResource OnAccentFaintColor}"/>
+
+    <SolidColorBrush x:Key="SuccessBrush"         Color="{StaticResource SuccessColor}"/>
+    <SolidColorBrush x:Key="WarningBrush"         Color="{StaticResource WarningColor}"/>
+    <SolidColorBrush x:Key="DangerBrush"          Color="{StaticResource DangerColor}"/>
+    <SolidColorBrush x:Key="WarningFillBrush"     Color="{StaticResource WarningFillColor}"/>
+    <SolidColorBrush x:Key="DangerFillBrush"      Color="{StaticResource DangerFillColor}"/>
+    <SolidColorBrush x:Key="SuccessFillBrush"     Color="{StaticResource SuccessFillColor}"/>
+
+    <SolidColorBrush x:Key="OrbBlueBrush"         Color="{StaticResource OrbBlueColor}"/>
+    <SolidColorBrush x:Key="OrbPurpleBrush"       Color="{StaticResource OrbPurpleColor}"/>
+    <SolidColorBrush x:Key="OrbTealBrush"         Color="{StaticResource OrbTealColor}"/>
+
+    <!-- Legacy brush keys — re-pointed at the panel tokens -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush"          Color="{StaticResource BgDeepColor}"/>
+    <SolidColorBrush x:Key="SidebarGradientBrush"           Color="{StaticResource SidebarGlassColor}"/>
+    <SolidColorBrush x:Key="CardGlassBrush"                 Color="{StaticResource GlassFillColor}"/>
+    <SolidColorBrush x:Key="NavActiveGradient"              Color="{StaticResource AccentFillColor}"/>
+    <SolidColorBrush x:Key="NavHoverGradient"               Color="{StaticResource RowHoverColor}"/>
+    <!-- ── Button fills ────────────────────────────────────────────────────────
+         One consistent molten-amber diagonal for the whole app: light at the
+         top-left, the brand accent (#FF9E2C, the same orange the active nav row
+         uses) through the middle, deepening at the bottom-right. Every button
+         state reuses the same direction so the shapes read as one family. -->
+    <LinearGradientBrush x:Key="PrimaryButtonGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFFFC061" Offset="0"/>
+        <GradientStop Color="#FFFF9E2C" Offset="0.5"/>
+        <GradientStop Color="#FFE07A12" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PrimaryButtonHoverGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFFFD08A" Offset="0"/>
+        <GradientStop Color="#FFFFBE5A" Offset="0.5"/>
+        <GradientStop Color="#FFFF9E2C" Offset="1"/>
+    </LinearGradientBrush>
+    <!-- Secondary: the same diagonal over dark glass, so it stays a quiet
+         companion to the amber fill instead of a second loud colour. -->
+    <LinearGradientBrush x:Key="SecondaryButtonGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#F2383157" Offset="0"/>
+        <GradientStop Color="#F21C1633" Offset="0.5"/>
+        <GradientStop Color="#F2120E28" Offset="1"/>
+    </LinearGradientBrush>
+    <!-- Destructive: amber's diagonal recipe, tinted red. Kept translucent so
+         the label stays the loud part (the design never uses a solid red). -->
+    <LinearGradientBrush x:Key="DestructiveButtonGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#33F0475F" Offset="0"/>
+        <GradientStop Color="#1AF0475F" Offset="0.5"/>
+        <GradientStop Color="#0AF0475F" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="ProgressFillBrush"              Color="{StaticResource AccentBlueColor}"/>
+    <SolidColorBrush x:Key="NavAccentBarBrush"              Color="{StaticResource AccentBlueColor}"/>
+
+    <!-- ── Glass card (Apple-style frosted panel) ──────────────────────────────
+         A soft diagonal frost that is brightest at the top-left and fades toward
+         the bottom-right, with a brighter top rim on the stroke. The shared
+         Card style paints with these, so every tab's cards share the look; the
+         translucency lets the indigo backdrop + violet grid read through. -->
+    <LinearGradientBrush x:Key="CardGlassGradientBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#40FFB86B" Offset="0"/>
+        <GradientStop Color="#1F9A8FFF" Offset="0.5"/>
+        <GradientStop Color="#0FFFFFFF" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="CardStrokeGradientBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#66FFFFFF" Offset="0"/>
+        <GradientStop Color="#29FFFFFF" Offset="0.5"/>
+        <GradientStop Color="#1AFFFFFF" Offset="1"/>
+    </LinearGradientBrush>
+
+</ResourceDictionary>

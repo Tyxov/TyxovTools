@@ -1,0 +1,884 @@
+<Page x:Class="TyxovTools.Views.SoftwareManagerPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:vm="clr-namespace:TyxovTools.ViewModels"
+      xmlns:views="clr-namespace:TyxovTools.Views"
+      xmlns:controls="clr-namespace:TyxovTools.Controls"
+      Background="Transparent">
+
+    <Page.Resources>
+        <ResourceDictionary>
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+            <views:InverseBoolToVisConverter x:Key="InvBoolToVis"/>
+            <views:StringEqualityConverter x:Key="StringEq"/>
+            <views:HexColorToBrushConverter x:Key="HexToBrush"/>
+            <views:IndexToRingDiameterConverter x:Key="RingDiam"/>
+        </ResourceDictionary>
+    </Page.Resources>
+
+    <Page.DataContext>
+        <vm:SoftwareManagerViewModel/>
+    </Page.DataContext>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>  <!-- Header -->
+            <RowDefinition Height="Auto"/>  <!-- Toolbar -->
+            <RowDefinition Height="Auto"/>  <!-- Category chips -->
+            <RowDefinition Height="Auto"/>  <!-- Filter / sort / group -->
+            <RowDefinition Height="*"/>     <!-- Content -->
+            <RowDefinition Height="Auto"/>  <!-- Status bar -->
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="28,24,28,0" Orientation="Horizontal">
+            <TextBlock Text="&#xE8F1;" Style="{StaticResource PageHeaderGlyph}"
+                       Foreground="{StaticResource IconTilePurple}"/>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Software Manager"
+                           Style="{StaticResource TextHeading1}"/>
+                <TextBlock Text="Every installed application, with what it is and how much space it takes. Nothing is changed unless you explicitly uninstall an app."
+                           Style="{StaticResource TextBody}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,3,0,0"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Toolbar -->
+        <Grid Grid.Row="1" Margin="28,16,28,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Button Grid.Column="0"
+                    Style="{StaticResource SecondaryButton}"
+                    Command="{Binding RefreshCommand}"
+                    MinWidth="100">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE72C;" Style="{StaticResource ButtonIcon}"/>
+                    <TextBlock Text="Refresh"/>
+                </StackPanel>
+            </Button>
+
+            <TextBox Grid.Column="2"
+                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                     BorderThickness="0">
+                <TextBox.Style>
+                    <Style TargetType="TextBox" BasedOn="{StaticResource IOSTextBox}">
+                        <Style.Resources>
+                            <VisualBrush x:Key="Hint" TileMode="None" Opacity="0.5" Stretch="None" AlignmentX="Left">
+                                <VisualBrush.Visual>
+                                    <TextBlock Text="Search by name, publisher or install location…"
+                                               FontSize="13"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </VisualBrush.Visual>
+                            </VisualBrush>
+                        </Style.Resources>
+                        <Style.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter Property="Background" Value="{StaticResource Hint}"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBox.Style>
+            </TextBox>
+
+            <Button Grid.Column="4"
+                    Style="{StaticResource SecondaryButton}"
+                    Command="{Binding ExportCsvCommand}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE896;" Style="{StaticResource ButtonIcon}"/>
+                    <TextBlock Text="Export CSV"/>
+                </StackPanel>
+            </Button>
+
+            <Button Grid.Column="6"
+                    Style="{StaticResource SecondaryButton}"
+                    Command="{Binding ExportJsonCommand}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE896;" Style="{StaticResource ButtonIcon}"/>
+                    <TextBlock Text="Export JSON"/>
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- Category chips — the browsing axis for narrowing the list to one
+             class of software. One chip is always active, so this row doubles as
+             a legible "where am I" marker. -->
+        <ItemsControl Grid.Row="2" Margin="28,12,28,0" ItemsSource="{Binding Filters}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Content="{Binding}"
+                            Margin="0,0,6,0"
+                            MinWidth="80"
+                            Command="{Binding DataContext.SetFilterCommand,
+                                      RelativeSource={RelativeSource AncestorType=Page}}"
+                            CommandParameter="{Binding}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource NavButton}">
+                                <Setter Property="Padding" Value="14,6"/>
+                                <Setter Property="FontSize" Value="12"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <!-- Idle chip: same dark-glass diagonal the
+                                                 global SecondaryButton uses, so every
+                                                 button in the app shares one gradient
+                                                 family. -->
+                                            <Border x:Name="Fill"
+                                                    CornerRadius="8"
+                                                    RenderTransformOrigin="0.5,0.5"
+                                                    Background="{DynamicResource SecondaryButtonGradient}"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <Border.RenderTransform>
+                                                    <!-- Skew leads the group so the press
+                                                         scale runs inside the lean. -->
+                                                    <TransformGroup>
+                                                        <SkewTransform AngleX="-12"/>
+                                                        <ScaleTransform x:Name="Press"/>
+                                                    </TransformGroup>
+                                                </Border.RenderTransform>
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                  RenderTransformOrigin="0.5,0.5">
+                                                    <ContentPresenter.RenderTransform>
+                                                        <SkewTransform AngleX="12"/>
+                                                    </ContentPresenter.RenderTransform>
+                                                </ContentPresenter>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Fill" Property="Background"
+                                                            Value="{DynamicResource PrimaryButtonHoverGradient}"/>
+                                                    <Setter Property="Foreground"
+                                                            Value="{DynamicResource OnAccentStrongBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Trigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                 Storyboard.TargetProperty="ScaleX"
+                                                                                 To="0.96" Duration="0:0:0.09"
+                                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                                <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                 Storyboard.TargetProperty="ScaleY"
+                                                                                 To="0.96" Duration="0:0:0.09"
+                                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.EnterActions>
+                                                    <Trigger.ExitActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                 Storyboard.TargetProperty="ScaleX"
+                                                                                 To="1" Duration="0:0:0.26"
+                                                                                 EasingFunction="{StaticResource EaseSpring}"/>
+                                                                <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                 Storyboard.TargetProperty="ScaleY"
+                                                                                 To="1" Duration="0:0:0.26"
+                                                                                 EasingFunction="{StaticResource EaseSpring}"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.ExitActions>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Value="True">
+                                        <DataTrigger.Binding>
+                                            <MultiBinding Converter="{StaticResource StringEq}">
+                                                <Binding/>
+                                                <Binding Path="DataContext.ActiveFilter"
+                                                         RelativeSource="{RelativeSource AncestorType=Page}"/>
+                                            </MultiBinding>
+                                        </DataTrigger.Binding>
+                                        <Setter Property="Foreground" Value="{DynamicResource OnAccentStrongBrush}"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="Button">
+                                                    <!-- Active chip: the app's amber accent
+                                                         diagonal — the same fill the active
+                                                         nav row carries. -->
+                                                    <Border x:Name="Fill"
+                                                            CornerRadius="8"
+                                                            RenderTransformOrigin="0.5,0.5"
+                                                            Background="{DynamicResource PrimaryButtonGradient}"
+                                                            Padding="{TemplateBinding Padding}">
+                                                        <Border.RenderTransform>
+                                                            <TransformGroup>
+                                                                <SkewTransform AngleX="-12"/>
+                                                                <ScaleTransform x:Name="Press"/>
+                                                            </TransformGroup>
+                                                        </Border.RenderTransform>
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                          RenderTransformOrigin="0.5,0.5">
+                                                            <ContentPresenter.RenderTransform>
+                                                                <SkewTransform AngleX="12"/>
+                                                            </ContentPresenter.RenderTransform>
+                                                        </ContentPresenter>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsPressed" Value="True">
+                                                            <Trigger.EnterActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                         Storyboard.TargetProperty="ScaleX"
+                                                                                         To="0.96" Duration="0:0:0.09"
+                                                                                         EasingFunction="{StaticResource EaseOut}"/>
+                                                                        <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                         Storyboard.TargetProperty="ScaleY"
+                                                                                         To="0.96" Duration="0:0:0.09"
+                                                                                         EasingFunction="{StaticResource EaseOut}"/>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </Trigger.EnterActions>
+                                                            <Trigger.ExitActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                         Storyboard.TargetProperty="ScaleX"
+                                                                                         To="1" Duration="0:0:0.26"
+                                                                                         EasingFunction="{StaticResource EaseSpring}"/>
+                                                                        <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                         Storyboard.TargetProperty="ScaleY"
+                                                                                         To="1" Duration="0:0:0.26"
+                                                                                         EasingFunction="{StaticResource EaseSpring}"/>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </Trigger.ExitActions>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Filter / sort / group -->
+        <Border Grid.Row="3" Margin="28,12,28,0"
+                Style="{StaticResource CardInset}"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="160"/>
+                    <ColumnDefinition Width="20"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="160"/>
+                    <ColumnDefinition Width="20"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="170"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" Text="Type" VerticalAlignment="Center"
+                           Style="{StaticResource TextCaption}"/>
+                <ComboBox Grid.Column="2"
+                          Style="{StaticResource IOSComboBox}"
+                          ItemsSource="{Binding TypeFilters}"
+                          SelectedItem="{Binding TypeFilter, Mode=TwoWay}"/>
+
+                <TextBlock Grid.Column="4" Text="Sort" VerticalAlignment="Center"
+                           Style="{StaticResource TextCaption}"/>
+                <ComboBox Grid.Column="6"
+                          Style="{StaticResource IOSComboBox}"
+                          ItemsSource="{Binding SortOptions}"
+                          SelectedItem="{Binding SortMode, Mode=TwoWay}"/>
+
+                <TextBlock Grid.Column="8" Text="Group" VerticalAlignment="Center"
+                           Style="{StaticResource TextCaption}"/>
+                <ComboBox Grid.Column="10"
+                          Style="{StaticResource IOSComboBox}"
+                          ItemsSource="{Binding GroupOptions}"
+                          SelectedItem="{Binding GroupMode, Mode=TwoWay}"/>
+
+                <StackPanel Grid.Column="12" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox Style="{StaticResource IOSCheckBox}"
+                              Content="System components"
+                              IsChecked="{Binding ShowSystemComponents, Mode=TwoWay}"
+                              VerticalAlignment="Center"
+                              Margin="0,0,16,0"/>
+                    <TextBlock Style="{StaticResource TextBody}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center">
+                        <Run Text="{Binding FilteredCount, Mode=OneWay}"/>
+                        <Run Text=" of "/>
+                        <Run Text="{Binding TotalCount, Mode=OneWay}"/>
+                        <Run Text=" apps"/>
+                    </TextBlock>
+                    <Button Style="{StaticResource LinkButton}"
+                            Margin="8,0,0,0"
+                            Command="{Binding ClearFiltersCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE894;" Style="{StaticResource ButtonIcon}"/>
+                            <TextBlock Text="Clear"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Content -->
+        <Grid Grid.Row="4" Margin="28,12,28,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="400"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- App list — no glass panel: the rows are the content, so the
+                 list sits straight on the page backdrop (same as Safety
+                 Center's operation history). -->
+            <Border Grid.Column="0" Background="Transparent" Padding="0">
+                <Grid>
+                    <ListBox x:Name="AppList"
+                             ItemsSource="{Binding AppsView}"
+                             SelectedItem="{Binding SelectedApp, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Margin="0,8,8,8"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ListBox.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}"
+                                                   Style="{StaticResource TextCaption}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Margin="16,14,16,6"/>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                                <GroupStyle.ContainerStyle>
+                                    <Style TargetType="GroupItem">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="GroupItem">
+                                                    <StackPanel>
+                                                        <ContentPresenter Content="{TemplateBinding Content}"
+                                                                          ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                                                        <ItemsPresenter/>
+                                                    </StackPanel>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </GroupStyle.ContainerStyle>
+                            </GroupStyle>
+                        </ListBox.GroupStyle>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="6,1"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <!-- Inset, rounded row: the highlight can no
+                                                 longer collide with the card's rounded
+                                                 corners, so nothing looks clipped. -->
+                                            <Border x:Name="Bd"
+                                                    Background="Transparent"
+                                                    CornerRadius="{StaticResource RadiusRow}"
+                                                    Padding="10,8">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowHoverBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentFillBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ContentPresenter Grid.Column="0"
+                                                      Content="{Binding}"
+                                                      ContentTemplate="{StaticResource AppIconTile}"
+                                                      VerticalAlignment="Center"
+                                                      Margin="0,0,12,0"/>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding DisplayName}"
+                                                   Style="{StaticResource TextBody}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding DisplayName}"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                            <TextBlock Text="{Binding Publisher}"
+                                                       Style="{StaticResource TextCaption}"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="  ·  " Style="{StaticResource TextCaption}"/>
+                                            <TextBlock Text="{Binding Version}"
+                                                       Style="{StaticResource TextCaption}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <!-- Trailing stack: type badge on top, size beneath,
+                                         both flush with the right edge -->
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding TypeLabel}"
+                                                   Style="{StaticResource TextCaption}"
+                                                   Foreground="{DynamicResource AccentBrush}"
+                                                   HorizontalAlignment="Right"/>
+                                        <TextBlock Text="{Binding EstimatedSize}"
+                                                   Style="{StaticResource TextCaption}"
+                                                   HorizontalAlignment="Right"
+                                                   Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Empty state -->
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding HasApps, Converter={StaticResource InvBoolToVis}}">
+                        <TextBlock Text="&#xE9CE;" Style="{StaticResource StateIcon}"/>
+                        <TextBlock Text="No applications found."
+                                   Style="{StaticResource TextBody}"
+                                   Foreground="{DynamicResource TextDimBrush}"
+                                   HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Detail panel -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Details card. It carries two jobs: the selected
+                         app's details, and — until a row is picked — the
+                         machine-wide storage breakdown. -->
+                    <controls:HudBorder Grid.Row="0" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <TextBlock Text="&#xE946;" Style="{StaticResource SectionIcon}"/>
+                                <TextBlock>
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource TextHeading3}">
+                                            <Setter Property="Text" Value="Storage overview"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasSelection}" Value="True">
+                                                    <Setter Property="Text" Value="Application details"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+
+                            <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}">
+                                <TextBlock Text="Select an application to see its details."
+                                           Style="{StaticResource TextBody}"
+                                           Foreground="{DynamicResource TextDimBrush}"
+                                           TextWrapping="Wrap"/>
+
+                                <!-- Concentric ring chart — one ring per category,
+                                     each its own colour. Hidden until the list has
+                                     loaded, so an empty machine shows only the hint. -->
+                                <StackPanel Margin="0,14,0,0">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding TotalCount}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <Grid Width="150" Height="150"
+                                          HorizontalAlignment="Center"
+                                          Margin="0,0,0,12">
+
+                                        <!-- Single background circle -->
+                                        <Ellipse Width="150" Height="150" Fill="{DynamicResource SurfaceElevatedBrush}"/>
+
+                                        <!-- ItemsControl renders each ring -->
+                                        <ItemsControl ItemsSource="{Binding CategorySizes}"
+                                                      IsHitTestVisible="False">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <Grid/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Ellipse HorizontalAlignment="Center"
+                                                             VerticalAlignment="Center"
+                                                             Fill="Transparent"
+                                                             StrokeThickness="10"
+                                                             Stroke="{Binding HexColor, Converter={StaticResource HexToBrush}}">
+                                                        <Ellipse.Width>
+                                                            <Binding Path="ColorIndex"
+                                                                     Converter="{StaticResource RingDiam}"/>
+                                                        </Ellipse.Width>
+                                                        <Ellipse.Height>
+                                                            <Binding Path="ColorIndex"
+                                                                     Converter="{StaticResource RingDiam}"/>
+                                                        </Ellipse.Height>
+                                                    </Ellipse>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <!-- Inner hole + center label -->
+                                        <Ellipse Width="58" Height="58" Fill="{DynamicResource BackgroundBrush}"
+                                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding TotalCount}"
+                                                       FontSize="16" FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       HorizontalAlignment="Center"/>
+                                            <TextBlock Text="apps"
+                                                       Style="{StaticResource TextCaption}"
+                                                       HorizontalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Total size label -->
+                                    <TextBlock Text="{Binding TotalDiscoveredSizeMb}"
+                                               Style="{StaticResource TextCaption}"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,0,0,14"/>
+
+                                    <!-- Category leaderboard -->
+                                    <TextBlock Text="STORAGE BY CATEGORY"
+                                               Style="{StaticResource TextCaption}"
+                                               Foreground="{DynamicResource TextDimBrush}"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,8"/>
+
+                                    <ItemsControl ItemsSource="{Binding CategorySizes}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,0,0,10">
+                                                    <!-- Label row -->
+                                                    <Grid Margin="0,0,0,4">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <!-- Colour dot — uses per-category colour -->
+                                                            <Ellipse Width="8" Height="8"
+                                                                     Margin="0,0,6,0"
+                                                                     VerticalAlignment="Center"
+                                                                     Fill="{Binding HexColor, Converter={StaticResource HexToBrush}}"/>
+                                                            <TextBlock Text="{Binding Label}"
+                                                                       Style="{StaticResource TextCaption}"
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                            <TextBlock Text="{Binding CountLabel}"
+                                                                       Style="{StaticResource TextCaption}"
+                                                                       Foreground="{DynamicResource TextDimBrush}"
+                                                                       Margin="6,0,0,0"/>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding TotalLabel}"
+                                                                   Style="{StaticResource TextCaption}"
+                                                                   Foreground="{Binding HexColor, Converter={StaticResource HexToBrush}}"
+                                                                   HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                    <!-- Bar background track -->
+                                                    <Border Height="5" CornerRadius="3"
+                                                            Background="{DynamicResource SurfaceElevatedBrush}"
+                                                            Width="200"
+                                                            HorizontalAlignment="Left">
+                                                        <!-- Coloured fill -->
+                                                        <Border HorizontalAlignment="Left"
+                                                                Height="5" CornerRadius="3"
+                                                                Width="{Binding BarWidth}"
+                                                                Background="{Binding HexColor, Converter={StaticResource HexToBrush}}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <!-- Pre-scan hint -->
+                                <TextBlock HorizontalAlignment="Center"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"
+                                           Foreground="{DynamicResource TextDimBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource TextCaption}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding TotalCount}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                    Refresh to populate the storage overview.
+                                </TextBlock>
+                            </StackPanel>
+
+                            <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <ContentPresenter Content="{Binding SelectedApp}"
+                                                      ContentTemplate="{StaticResource AppIconTile}"
+                                                      VerticalAlignment="Center"
+                                                      Margin="0,0,12,0"/>
+                                    <TextBlock Text="{Binding SelectedApp.DisplayName}"
+                                               Style="{StaticResource TextHeading2}"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+
+                                <TextBlock Text="Publisher" Style="{StaticResource TextCaption}"/>
+                                <TextBlock Text="{Binding SelectedApp.Publisher}"
+                                           Style="{StaticResource TextBody}" TextWrapping="Wrap"/>
+                                <TextBlock Text="Version" Style="{StaticResource TextCaption}" Margin="0,8,0,0"/>
+                                <TextBlock Text="{Binding SelectedApp.Version}" Style="{StaticResource TextBody}"/>
+                                <TextBlock Text="Installed" Style="{StaticResource TextCaption}" Margin="0,8,0,0"/>
+                                <TextBlock Text="{Binding SelectedApp.InstallDate}" Style="{StaticResource TextBody}"/>
+                                <TextBlock Text="Size" Style="{StaticResource TextCaption}" Margin="0,8,0,0"/>
+                                <TextBlock Text="{Binding SelectedApp.EstimatedSize}" Style="{StaticResource TextBody}"/>
+                                <TextBlock Text="Type / Category" Style="{StaticResource TextCaption}" Margin="0,8,0,0"/>
+                                <TextBlock Style="{StaticResource TextBody}">
+                                    <Run Text="{Binding SelectedApp.TypeLabel, Mode=OneWay}"/>
+                                    <Run Text=" · "/>
+                                    <Run Text="{Binding SelectedApp.CategoryLabel, Mode=OneWay}"/>
+                                </TextBlock>
+                                <TextBlock Text="Install location" Style="{StaticResource TextCaption}" Margin="0,8,0,0"/>
+                                <TextBlock Text="{Binding SelectedApp.InstallLocation}"
+                                           Style="{StaticResource TextBody}" TextWrapping="Wrap"/>
+
+                                <TextBlock Text="Removal status" Style="{StaticResource TextCaption}" Margin="0,8,0,0"/>
+                                <TextBlock Text="{Binding SelectedApp.RemovalStatusLabel}" Style="{StaticResource TextBody}"/>
+
+                                <Border Style="{StaticResource CardInset}"
+                                        Background="{DynamicResource SurfaceElevatedBrush}"
+                                        Padding="10"
+                                        Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Uninstall command (not executed until you confirm)"
+                                                   Style="{StaticResource TextCaption}"
+                                                   Margin="0,0,0,4"/>
+                                        <TextBlock Text="{Binding SelectedApp.UninstallPreview}"
+                                                   FontFamily="Consolas"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Button Style="{StaticResource DestructiveButton}"
+                                        HorizontalAlignment="Left"
+                                        Margin="0,12,0,0"
+                                        Command="{Binding RequestRemovalCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE74D;" Style="{StaticResource ButtonIcon}"/>
+                                        <TextBlock Text="Uninstall…"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </controls:HudBorder>
+
+                    <!-- Confirmation panel -->
+                    <controls:HudBorder Grid.Row="1"
+                            Style="{StaticResource Card}"
+                            Background="{DynamicResource WarningFillBrush}"
+                            BorderBrush="{DynamicResource WarningBrush}"
+                            BorderThickness="1"
+                            Margin="0,12,0,0"
+                            Visibility="{Binding ShowConfirmPanel, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                           Foreground="{DynamicResource WarningBrush}"
+                                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock Text="Confirm uninstall"
+                                           Style="{StaticResource TextHeading3}"
+                                           Foreground="{DynamicResource WarningBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding ConfirmAppName}"
+                                       Style="{StaticResource TextBody}"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding ConfirmWarning}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,6,0,10"/>
+                            <TextBlock Text="Command to be run:" Style="{StaticResource TextCaption}" Margin="0,0,0,4"/>
+                            <Border Background="{DynamicResource RowHoverBrush}" CornerRadius="8" Padding="8">
+                                <TextBlock Text="{Binding ConfirmCommand}"
+                                           FontFamily="Consolas"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"/>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                <Button Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding CancelRemovalCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE711;" Style="{StaticResource ButtonIcon}"/>
+                                        <TextBlock Text="Cancel"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource DestructiveButton}"
+                                        Margin="10,0,0,0"
+                                        Command="{Binding ConfirmRemovalCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE74D;" Style="{StaticResource ButtonIcon}"/>
+                                        <TextBlock Text="Uninstall"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </controls:HudBorder>
+
+                    <!-- Result panel -->
+                    <Border Grid.Row="2"
+                            Margin="0,12,0,0"
+                            Visibility="{Binding ShowResultPanel, Converter={StaticResource BoolToVis}}">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                                <Setter Property="Background"      Value="{DynamicResource SuccessFillBrush}"/>
+                                <Setter Property="BorderBrush"     Value="{DynamicResource SuccessBrush}"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LastResultOk}" Value="False">
+                                        <Setter Property="Background"  Value="{DynamicResource DangerFillBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                           VerticalAlignment="Center" Margin="0,0,8,0"
+                                           Text="&#xE930;">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding LastResultOk}" Value="False">
+                                                    <Setter Property="Text" Value="&#xE783;"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock>
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource TextHeading3}">
+                                            <Setter Property="Text" Value="Uninstall complete"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding LastResultOk}" Value="False">
+                                                    <Setter Property="Text" Value="Uninstall not completed"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                            <TextBlock Text="{Binding LastResultMessage}"
+                                       Style="{StaticResource TextBody}"
+                                       TextWrapping="Wrap"/>
+                            <Button Style="{StaticResource SecondaryButton}"
+                                    HorizontalAlignment="Right"
+                                    Margin="0,12,0,0"
+                                    Command="{Binding DismissResultCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE711;" Style="{StaticResource ButtonIcon}"/>
+                                    <TextBlock Text="Dismiss"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Status bar -->
+        <Grid Grid.Row="5" Margin="28,12,28,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource TextCaption}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding Summary}" Style="{StaticResource TextCaption}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+
+            <!-- Loader-logo flipbook in place of the indeterminate bar; the
+                 clip's black is already keyed to alpha. -->
+            <controls:LogoLoop Grid.Column="1"
+                               Width="36" Height="20"
+                               VerticalAlignment="Center"
+                               FrameCount="63" Columns="8" Fps="30"
+                               Source="Assets/Video/loader-sheet.png"
+                               Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}"/>
+
+            <Border Grid.Column="1"
+                    Background="{DynamicResource DangerFillBrush}"
+                    BorderBrush="{DynamicResource DangerBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="10,4"
+                    VerticalAlignment="Center"
+                    Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE783;" FontFamily="Segoe MDL2 Assets"
+                               FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"
+                               Foreground="{DynamicResource DangerBrush}"/>
+                    <TextBlock Text="{Binding ErrorMessage}"
+                               Style="{StaticResource TextCaption}"
+                               Foreground="{DynamicResource DangerBrush}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

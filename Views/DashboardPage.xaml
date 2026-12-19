@@ -1,0 +1,1463 @@
+<Page x:Class="TyxovTools.Views.DashboardPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:vm="clr-namespace:TyxovTools.ViewModels"
+      xmlns:local="clr-namespace:TyxovTools.Views"
+      xmlns:app="clr-namespace:TyxovTools"
+      xmlns:controls="clr-namespace:TyxovTools.Controls"
+      Background="Transparent">
+
+    <Page.Resources>
+        <ResourceDictionary>
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+            <local:RoundedClipConverter x:Key="RoundedClip"/>
+            <local:ParallelogramClipConverter x:Key="ParaClip"/>
+            <local:ArcRingConverter x:Key="ArcRing"/>
+
+            <!-- Per-option ramps for the scope picker. These are the nav rail's
+                 feature ramps (violet = the "voice/both" accent, amber = CPU,
+                 emerald = RAM), so a small picker on the dashboard and the big
+                 tiles on the rail are painted from the same three recipes
+                 rather than the picker inventing its own flat colours. -->
+            <LinearGradientBrush x:Key="SegTintBoth" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFC4B5FD" Offset="0"/>
+                <GradientStop Color="#FF8B5CF6" Offset="0.45"/>
+                <GradientStop Color="#FF4C1D95" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="SegTintCpu" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFFDBA74" Offset="0"/>
+                <GradientStop Color="#FFF97316" Offset="0.45"/>
+                <GradientStop Color="#FF9A3412" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="SegTintRam" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FF6EE7B7" Offset="0"/>
+                <GradientStop Color="#FF10B981" Offset="0.45"/>
+                <GradientStop Color="#FF065F46" Offset="1"/>
+            </LinearGradientBrush>
+
+            <!-- Leaderboard row icon: the app's real icon when one could be read,
+                 else a rounded tile tinted with the app's rank colour. -->
+            <DataTemplate x:Key="RankAppIcon">
+                <Grid Width="28" Height="28" VerticalAlignment="Center">
+                    <Border x:Name="Fb" CornerRadius="7" Background="{Binding Accent}">
+                        <TextBlock Text="{Binding Initial}"
+                                   FontSize="12" FontWeight="SemiBold"
+                                   Foreground="#FFFFFFFF"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <Image x:Name="Ic" Source="{Binding Icon}"
+                           Width="24" Height="24"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                        <Setter TargetName="Ic" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding HasIcon}" Value="True">
+                        <Setter TargetName="Fb" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- One option of the "CPU & RAM / CPU / RAM" segmented control.
+
+                 Built like a nav tile, not like a chip: an opaque slab painted
+                 from the option's own feature ramp (violet = both, amber = CPU,
+                 emerald = RAM — the same three recipes the rail uses), dimmed at
+                 rest by an opaque black veil rather than by lowering Opacity, so
+                 the fill stays solid instead of letting the card behind it read
+                 through as frosted glass. Picking an option just lifts the veil:
+                 the full ramp shows and the label flips dark-on-accent, which is
+                 the same active reading the rail uses. No sliding thumb any more
+                 — each option carries its own colour, so the selection is
+                 already where it belongs.
+
+                 Geometry nests rather than merely being close: the well's 13
+                 minus the 5 the options are inset by gives the slab's 8, so the
+                 two roundings are concentric instead of two unrelated corner
+                 radii stacked up. -->
+            <Style x:Key="SegTab" TargetType="RadioButton">
+                <Setter Property="Width"      Value="88"/>
+                <Setter Property="Height"     Value="36"/>
+                <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
+                <Setter Property="FontSize"   Value="11"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Cursor"     Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Grid Background="Transparent">
+                                <Border x:Name="Shp" CornerRadius="8" Margin="1,0"
+                                        RenderTransformOrigin="0.5,0.5"
+                                        Background="{Binding (app:NavMotion.Tint), RelativeSource={RelativeSource TemplatedParent}}">
+                                    <Border.RenderTransform>
+                                        <SkewTransform AngleX="-12"/>
+                                    </Border.RenderTransform>
+                                    <!-- Rest veils, hover lifts part-way, and the
+                                         checked option drops the veil entirely so
+                                         its ramp reads at full strength. -->
+                                    <Border x:Name="Veil" CornerRadius="8"
+                                            Background="#000000" Opacity="0.32"/>
+                                </Border>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Veil" Property="Opacity" Value="0.14"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Veil" Property="Opacity" Value="0"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource OnAccentStrongBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- KPI tile: a slanted glass parallelogram instead of a rounded
+                 card. The glass fill + lit stroke are drawn by a Path whose
+                 geometry is built from the tile's own size (ParaClip), and the
+                 content sits in a sibling Grid clipped to the SAME parallelogram
+                 so nothing spills past the slanted edges. -->
+            <Style x:Key="KpiTile" TargetType="Grid">
+                <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+                <Setter Property="RenderTransform">
+                    <Setter.Value>
+                        <ScaleTransform ScaleX="1" ScaleY="1"/>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <EventTrigger RoutedEvent="Loaded">
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                 From="0" To="1" Duration="0:0:0.24"/>
+                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX"
+                                                 From="0.96" To="1" Duration="0:0:0.24">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut"/>
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY"
+                                                 From="0.96" To="1" Duration="0:0:0.24">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut"/>
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </EventTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- Glyph drawn inside a KPI tile's icon square. Dark ink, because
+                 every icon tile brush is a bright gradient (the identity's
+                 dark-on-amber tell). -->
+            <Style x:Key="KpiGlyph" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                <Setter Property="FontSize"   Value="20"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnAccentStrongBrush}"/>
+                <Setter Property="HorizontalAlignment" Value="Center"/>
+                <Setter Property="VerticalAlignment"   Value="Center"/>
+            </Style>
+
+            <!-- Axis tick label for the live charts -->
+            <Style x:Key="AxisLabel" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
+                <Setter Property="FontSize"   Value="10"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
+            </Style>
+        </ResourceDictionary>
+    </Page.Resources>
+
+    <Page.DataContext>
+        <vm:DashboardViewModel/>
+    </Page.DataContext>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>  <!-- Header -->
+            <RowDefinition Height="*"/>     <!-- Content -->
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="28,16,28,0" Orientation="Horizontal">
+            <TextBlock Text="&#xE80F;" Style="{StaticResource PageHeaderGlyph}"
+                       Foreground="{StaticResource IconTileBlue}"/>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Dashboard" Style="{StaticResource TextHeading1}"/>
+                <TextBlock Text="{Binding SystemStatus}"
+                           Style="{StaticResource TextCaption}"
+                           TextWrapping="Wrap"
+                           Margin="0,3,0,0"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Main scrollable content -->
+        <ScrollViewer Grid.Row="1">
+            <!-- Top feather, same recipe as the Settings page but shorter so it
+                 only grazes the very top edge. The content starts 40px in, well
+                 below the fade, so the first card row is never dimmed at rest. -->
+            <ScrollViewer.OpacityMask>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Offset="0"      Color="Transparent"/>
+                    <GradientStop Offset="0.04"   Color="Black"/>
+                </LinearGradientBrush>
+            </ScrollViewer.OpacityMask>
+            <StackPanel Margin="28,40,28,24">
+
+                <!-- Error banner -->
+                <Border Background="{DynamicResource DangerFillBrush}"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource DangerBrush}"
+                        CornerRadius="10"
+                        Padding="14,11"
+                        Margin="0,0,0,16"
+                        Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE783;" FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0"
+                                       Foreground="{DynamicResource DangerBrush}"/>
+                            <TextBlock Text="Error loading system information"
+                                       Style="{StaticResource TextHeading3}"
+                                       Foreground="{DynamicResource DangerBrush}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   Style="{StaticResource TextCaption}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- ═══ KPI ROW ════════════════════════════════════════════ -->
+                <Grid Margin="0,0,0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- CPU -->
+                    <Grid Grid.Column="0" Style="{StaticResource KpiTile}" Margin="0,0,12,0">
+                        <Canvas IsHitTestVisible="False">
+                            <Path Fill="{DynamicResource CardGlassGradientBrush}"
+                                  Stroke="{DynamicResource CardStrokeGradientBrush}"
+                                  StrokeThickness="1"
+                                  Effect="{StaticResource CardShadow}">
+                                <Path.Data>
+                                    <MultiBinding Converter="{StaticResource ParaClip}" ConverterParameter="0.10|10">
+                                        <Binding Path="ActualWidth"  RelativeSource="{RelativeSource AncestorType=Canvas}"/>
+                                        <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=Canvas}"/>
+                                    </MultiBinding>
+                                </Path.Data>
+                            </Path>
+                        </Canvas>
+                        <Grid>
+                            <Grid.Clip>
+                                <MultiBinding Converter="{StaticResource ParaClip}" ConverterParameter="0.10|10">
+                                    <Binding Path="ActualWidth"  RelativeSource="{RelativeSource Self}"/>
+                                    <Binding Path="ActualHeight" RelativeSource="{RelativeSource Self}"/>
+                                </MultiBinding>
+                            </Grid.Clip>
+                            <Border Height="2" VerticalAlignment="Top"
+                                    Background="{StaticResource IconTileBlue}"/>
+
+                            <!-- Same 32/18 padding as the Storage and Uptime cards, and
+                                 the label + value keep the same top offsets, so all four
+                                 cards read as one row. The dial is the only thing that
+                                 sits outside the text column, on the right. -->
+                            <Grid Margin="32,18,10,18">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Grid.Column="0" VerticalAlignment="Top">
+                                    <TextBlock Text="CPU Usage" Style="{StaticResource TextCaption}"
+                                               Margin="0,5,0,0"/>
+                                    <TextBlock Text="{Binding CpuUsage}" Style="{StaticResource TextMetric}"
+                                               Margin="0,5,0,0"/>
+                                </StackPanel>
+
+                                <Viewbox Grid.Row="0" Grid.Column="1"
+                                         Width="96" Height="96" Margin="8,0,0,0"
+                                         VerticalAlignment="Top">
+                                    <controls:RadialGauge Value="{Binding CpuUsagePercent}"/>
+                                </Viewbox>
+
+                                <!-- Right inset matches the Storage bar's, so the two
+                                     bottom lines end at the same x. -->
+                                <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                            Margin="0,10,20,0" VerticalAlignment="Bottom">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontSize="10" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                                                    <Setter Property="Text"       Value="&#xE70E;"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CpuDeltaDown}" Value="True">
+                                                            <Setter Property="Text"       Value="&#xE70D;"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentGreenBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding CpuDeltaText}" FontSize="11" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" Margin="6,0,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CpuDeltaDown}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentGreenBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <TextBlock Text="vs 2 min ago" Style="{StaticResource TextCaption}"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Memory -->
+                    <Grid Grid.Column="1" Style="{StaticResource KpiTile}" Margin="0,0,12,0">
+                        <Canvas IsHitTestVisible="False">
+                            <Path Fill="{DynamicResource CardGlassGradientBrush}"
+                                  Stroke="{DynamicResource CardStrokeGradientBrush}"
+                                  StrokeThickness="1"
+                                  Effect="{StaticResource CardShadow}">
+                                <Path.Data>
+                                    <MultiBinding Converter="{StaticResource ParaClip}" ConverterParameter="0.10|10">
+                                        <Binding Path="ActualWidth"  RelativeSource="{RelativeSource AncestorType=Canvas}"/>
+                                        <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=Canvas}"/>
+                                    </MultiBinding>
+                                </Path.Data>
+                            </Path>
+                        </Canvas>
+                        <Grid>
+                            <Grid.Clip>
+                                <MultiBinding Converter="{StaticResource ParaClip}" ConverterParameter="0.10|10">
+                                    <Binding Path="ActualWidth"  RelativeSource="{RelativeSource Self}"/>
+                                    <Binding Path="ActualHeight" RelativeSource="{RelativeSource Self}"/>
+                                </MultiBinding>
+                            </Grid.Clip>
+                            <Border Height="2" VerticalAlignment="Top"
+                                    Background="{StaticResource IconTileGreen}"/>
+
+                            <!-- Mirrors the CPU card exactly, so the two dial cards and
+                                 the two plain cards share one baseline grid. -->
+                            <Grid Margin="32,18,10,18">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Grid.Column="0" VerticalAlignment="Top">
+                                    <TextBlock Text="Memory Usage" Style="{StaticResource TextCaption}"
+                                               Margin="0,5,0,0"/>
+                                    <TextBlock Text="{Binding RamPercentText}" Style="{StaticResource TextMetric}"
+                                               Margin="0,5,0,0"/>
+                                </StackPanel>
+
+                                <Viewbox Grid.Row="0" Grid.Column="1"
+                                         Width="96" Height="96" Margin="8,0,0,0"
+                                         VerticalAlignment="Top">
+                                    <controls:RadialGauge Value="{Binding RamUsedPercent}"/>
+                                </Viewbox>
+
+                                <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                            Margin="0,10,20,0" VerticalAlignment="Bottom">
+                                    <TextBlock Text="{Binding RamUsedTotalText}"
+                                               Style="{StaticResource TextCaption}"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding RamUsedTotalText}"/>
+                                    <ProgressBar Style="{StaticResource SlimProgressBar}"
+                                                 Foreground="{DynamicResource AccentGreenBrush}"
+                                                 Minimum="0" Maximum="100"
+                                                 Value="{Binding RamUsedPercent, Mode=OneWay}"
+                                                 Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Storage -->
+                    <Grid Grid.Column="2" Style="{StaticResource KpiTile}" Margin="0,0,12,0">
+                        <Canvas IsHitTestVisible="False">
+                            <Path Fill="{DynamicResource CardGlassGradientBrush}"
+                                  Stroke="{DynamicResource CardStrokeGradientBrush}"
+                                  StrokeThickness="1"
+                                  Effect="{StaticResource CardShadow}">
+                                <Path.Data>
+                                    <MultiBinding Converter="{StaticResource ParaClip}" ConverterParameter="0.10|10">
+                                        <Binding Path="ActualWidth"  RelativeSource="{RelativeSource AncestorType=Canvas}"/>
+                                        <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=Canvas}"/>
+                                    </MultiBinding>
+                                </Path.Data>
+                            </Path>
+                        </Canvas>
+                        <Grid>
+                            <Grid.Clip>
+                                <MultiBinding Converter="{StaticResource ParaClip}" ConverterParameter="0.10|10">
+                                    <Binding Path="ActualWidth"  RelativeSource="{RelativeSource Self}"/>
+                                    <Binding Path="ActualHeight" RelativeSource="{RelativeSource Self}"/>
+                                </MultiBinding>
+                            </Grid.Clip>
+                            <Border Height="2" VerticalAlignment="Top"
+                                    Background="{StaticResource IconTilePurple}"/>
+
+                            <Grid Margin="32,18,30,18">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.RowSpan="3" Grid.Column="0" Grid.ColumnSpan="2"
+                                           Text="&#xEDA2;"
+                                           FontFamily="Segoe MDL2 Assets" FontSize="62"
+                                           Foreground="{StaticResource IconTilePurple}"
+                                           Opacity="0.22"
+                                           HorizontalAlignment="Right" VerticalAlignment="Top"
+                                           Margin="0,4,10,0"
+                                           IsHitTestVisible="False"/>
+
+                                <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,5,0,0"
+                                           Text="Storage Used" Style="{StaticResource TextCaption}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,5,0,0"
+                                           Text="{Binding StorageUsedText}" Style="{StaticResource TextMetric}"/>
+
+                                <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,12,0,0" VerticalAlignment="Bottom">
+                                    <TextBlock Text="{Binding StorageUsedTotalText}"
+                                               Style="{StaticResource TextCaption}"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding StorageUsedTotalText}"/>
+                                    <ProgressBar Style="{StaticResource SlimProgressBar}"
+                                                 Foreground="{DynamicResource AccentBrush}"
+                                                 Minimum="0" Maximum="100"
+                                                 Value="{Binding StorageUsedPercent, Mode=OneWay}"
+                                                 Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Uptime -->
+                    <Grid Grid.Column="3" Style="{StaticResource KpiTile}">
+                        <Canvas IsHitTestVisible="False">
+                            <Path Fill="{DynamicResource CardGlassGradientBrush}"
+                                  Stroke="{DynamicResource CardStrokeGradientBrush}"
+                                  StrokeThickness="1"
+                                  Effect="{StaticResource CardShadow}">
+                                <Path.Data>
+                                    <MultiBinding Converter="{StaticResource ParaClip}" ConverterParameter="0.10|10">
+                                        <Binding Path="ActualWidth"  RelativeSource="{RelativeSource AncestorType=Canvas}"/>
+                                        <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=Canvas}"/>
+                                    </MultiBinding>
+                                </Path.Data>
+                            </Path>
+                        </Canvas>
+                        <Grid>
+                            <Grid.Clip>
+                                <MultiBinding Converter="{StaticResource ParaClip}" ConverterParameter="0.10|10">
+                                    <Binding Path="ActualWidth"  RelativeSource="{RelativeSource Self}"/>
+                                    <Binding Path="ActualHeight" RelativeSource="{RelativeSource Self}"/>
+                                </MultiBinding>
+                            </Grid.Clip>
+                            <Border Height="2" VerticalAlignment="Top"
+                                    Background="{StaticResource IconTileOrange}"/>
+
+                            <Grid Margin="32,18,30,18">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.RowSpan="3" Grid.Column="0" Grid.ColumnSpan="2"
+                                           Text="&#xE823;"
+                                           FontFamily="Segoe MDL2 Assets" FontSize="62"
+                                           Foreground="{StaticResource IconTileOrange}"
+                                           Opacity="0.22"
+                                           HorizontalAlignment="Right" VerticalAlignment="Top"
+                                           Margin="0,4,10,0"
+                                           IsHitTestVisible="False"/>
+
+                                <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,5,0,0"
+                                           Text="Uptime" Style="{StaticResource TextCaption}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,5,0,0"
+                                           Text="{Binding Uptime}" Style="{StaticResource TextMetric}"/>
+
+                                <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,12,0,0" VerticalAlignment="Bottom">
+                                    <TextBlock Text="Since last boot" Style="{StaticResource TextCaption}"/>
+                                    <Border Height="4" CornerRadius="2" Margin="0,8,0,0"
+                                            Background="{DynamicResource GridLineBrush}"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Grid>
+                </Grid>
+
+                <!-- ═══ LIVE MONITOR + LIVE PERFORMANCE ════════════════════ -->
+                <Grid Margin="0,0,0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1*"/>
+                        <ColumnDefinition Width="1.86*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Live Monitor (hero) -->
+                    <controls:HudBorder Grid.Column="0" Visibility="Collapsed" Style="{StaticResource Card}" Margin="0,0,12,0"
+                            Padding="18">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <!-- Fixed head band: both chart cards reserve the
+                                     same height above the plot so the two grids'
+                                     "100%" ticks land on the same line. -->
+                                <RowDefinition Height="128"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" VerticalAlignment="Top">
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentGreenBrush}"
+                                             VerticalAlignment="Center"/>
+                                    <TextBlock Text="Live Monitor" Style="{StaticResource TextHeading3}"
+                                               Margin="8,0,0,0"/>
+                                </StackPanel>
+                                <ComboBox Style="{StaticResource IOSComboBox}"
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          Width="96"
+                                          ItemsSource="{x:Null}"
+                                          SelectedIndex="{Binding MonitorMetric, Mode=TwoWay}">
+                                    <ComboBoxItem Content="CPU"/>
+                                    <ComboBoxItem Content="RAM"/>
+                                </ComboBox>
+                            </Grid>
+
+                            <StackPanel Margin="0,12,0,8">
+                                <TextBlock Text="{Binding MonitorValueText}"
+                                           Foreground="{Binding MonitorAccent}"
+                                           FontFamily="{StaticResource MonoFont}"
+                                           FontSize="34" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding MonitorLabelText}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                            </StackPanel>
+
+                            <Grid Grid.Row="1" MinHeight="150">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Grid.Column="0" Margin="0,0,8,0">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="100%" Style="{StaticResource AxisLabel}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-7,0,0"/>
+                                    <TextBlock Grid.Row="1" Text="75%" Style="{StaticResource AxisLabel}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-7,0,0"/>
+                                    <TextBlock Grid.Row="2" Text="50%" Style="{StaticResource AxisLabel}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-7,0,0"/>
+                                    <TextBlock Grid.Row="3" Text="25%" Style="{StaticResource AxisLabel}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-7,0,0"/>
+                                    <TextBlock Grid.Row="3" Text="0%" Style="{StaticResource AxisLabel}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,-7"/>
+                                </Grid>
+
+                                <Border Grid.Row="0" Grid.Column="1"
+                                        Background="Transparent"
+                                        CornerRadius="8" Padding="4">
+                                    <Viewbox Stretch="Fill">
+                                        <Canvas Width="640" Height="200">
+                                            <Line X1="0" Y1="0.5" X2="640" Y2="0.5"
+                                                  Stroke="{DynamicResource GridLineBrush}" StrokeThickness="1"/>
+                                            <Line X1="0" Y1="50"  X2="640" Y2="50"
+                                                  Stroke="{DynamicResource GridLineBrush}" StrokeThickness="1"/>
+                                            <Line X1="0" Y1="100" X2="640" Y2="100"
+                                                  Stroke="{DynamicResource GridLineBrush}" StrokeThickness="1"/>
+                                            <Line X1="0" Y1="150" X2="640" Y2="150"
+                                                  Stroke="{DynamicResource GridLineBrush}" StrokeThickness="1"/>
+                                            <Line X1="0" Y1="199" X2="640" Y2="199"
+                                                  Stroke="{DynamicResource GridLineBrush}" StrokeThickness="1"/>
+
+                                            <Path Data="{Binding MonitorLineGeometry}"
+                                                  Stroke="{Binding MonitorAccent}"
+                                                  StrokeThickness="2.5" StrokeLineJoin="Round"/>
+                                        </Canvas>
+                                    </Viewbox>
+                                </Border>
+
+                                <UniformGrid Grid.Row="1" Grid.Column="1" Rows="1" Margin="4,7,4,0">
+                                    <TextBlock Text="2:00" Style="{StaticResource AxisLabel}" HorizontalAlignment="Left"/>
+                                    <TextBlock Text="1:45" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="1:30" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="1:15" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="1:00" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="0:45" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="0:30" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="0:15" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Now"  Style="{StaticResource AxisLabel}" HorizontalAlignment="Right"/>
+                                </UniformGrid>
+                            </Grid>
+                        </Grid>
+                    </controls:HudBorder>
+
+                    <!-- Live Performance -->
+                    <controls:HudBorder Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource Card}" Padding="18">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <!-- Matches the Live Monitor head band so the
+                                     two plots start (and scale) identically. -->
+                                <RowDefinition Height="128"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" VerticalAlignment="Top">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Grid Grid.Column="0" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Ellipse Grid.Column="0" Width="8" Height="8" Margin="0,0,10,0"
+                                             VerticalAlignment="Center"
+                                             Fill="{DynamicResource AccentGreenBrush}">
+                                        <Ellipse.Triggers>
+                                            <EventTrigger RoutedEvent="Loaded">
+                                                <BeginStoryboard>
+                                                    <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                         From="1" To="0.25" Duration="0:0:0.9"/>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </EventTrigger>
+                                        </Ellipse.Triggers>
+                                    </Ellipse>
+                                    <TextBlock Grid.Column="1" Text="Live Performance" Style="{StaticResource TextHeading3}"/>
+                                    <TextBlock Grid.Column="2" Text="Last 2 minutes"
+                                               Style="{StaticResource TextCaption}"
+                                               VerticalAlignment="Bottom" Margin="10,0,12,3"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+
+                                <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <!-- Segmented scope picker: three slanted
+                                         rhombus options sitting inside a slanted
+                                         glass well. Each option is filled from
+                                         its own feature ramp, so the row reads as
+                                         the same three colours the rail uses and
+                                         the picker needs no separate thumb. -->
+                                    <Grid HorizontalAlignment="Right" Width="274" Height="46">
+                                        <!-- The well: a parallelogram matching the
+                                             app's rhombus language, inset a uniform
+                                             5px from the options it frames. -->
+                                        <Border CornerRadius="13"
+                                                Background="{DynamicResource GlassFillStrongBrush}"
+                                                BorderBrush="{DynamicResource GlassStrokeBrush}"
+                                                BorderThickness="1"
+                                                RenderTransformOrigin="0.5,0.5">
+                                            <Border.RenderTransform>
+                                                <SkewTransform AngleX="-12"/>
+                                            </Border.RenderTransform>
+                                        </Border>
+
+                                        <UniformGrid Rows="1" Width="264" Height="36"
+                                                     HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <RadioButton Style="{StaticResource SegTab}" GroupName="PerfScope"
+                                                         Content="CPU &amp; RAM"
+                                                         app:NavMotion.Tint="{StaticResource SegTintBoth}"
+                                                         IsChecked="{Binding IsBothScope, Mode=TwoWay}"/>
+                                            <RadioButton Style="{StaticResource SegTab}" GroupName="PerfScope"
+                                                         Content="CPU"
+                                                         app:NavMotion.Tint="{StaticResource SegTintCpu}"
+                                                         IsChecked="{Binding IsCpuScope, Mode=TwoWay}"/>
+                                            <RadioButton Style="{StaticResource SegTab}" GroupName="PerfScope"
+                                                         Content="RAM"
+                                                         app:NavMotion.Tint="{StaticResource SegTintRam}"
+                                                         IsChecked="{Binding IsRamScope, Mode=TwoWay}"/>
+                                        </UniformGrid>
+                                    </Grid>
+
+                                    <!-- Series legend — stacked in a column beneath
+                                         the pill so the two rows stop colliding with
+                                         the caption on the same line. -->
+                                    <Grid HorizontalAlignment="Right" Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <Ellipse Grid.Row="0" Grid.Column="0" Width="9" Height="9"
+                                                 Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="CPU"
+                                                   Style="{StaticResource TextCaption}"
+                                                   Margin="8,0,10,0" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding CpuUsage}"
+                                                   Style="{StaticResource TextBody}" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                        <Ellipse Grid.Row="1" Grid.Column="0" Width="9" Height="9"
+                                                 Fill="{DynamicResource AccentGreenBrush}"
+                                                 Margin="0,5,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="RAM"
+                                                   Style="{StaticResource TextCaption}"
+                                                   Margin="8,5,10,0" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding RamPercentText}"
+                                                   Style="{StaticResource TextBody}" FontWeight="SemiBold"
+                                                   Margin="0,5,0,0"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Grid.Row="1" MinHeight="210">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Grid Grid.Row="0" Grid.Column="0" Margin="0,0,8,0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0" Text="100%" Style="{StaticResource AxisLabel}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-7,0,0"/>
+                                        <TextBlock Grid.Row="1" Text="75%" Style="{StaticResource AxisLabel}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-7,0,0"/>
+                                        <TextBlock Grid.Row="2" Text="50%" Style="{StaticResource AxisLabel}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-7,0,0"/>
+                                        <TextBlock Grid.Row="3" Text="25%" Style="{StaticResource AxisLabel}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-7,0,0"/>
+                                        <TextBlock Grid.Row="3" Text="0%" Style="{StaticResource AxisLabel}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,-7"/>
+                                    </Grid>
+
+                                    <Border Grid.Row="0" Grid.Column="1"
+                                            Background="Transparent"
+                                            CornerRadius="8" Padding="4">
+                                        <Viewbox Stretch="Fill">
+                                            <Canvas Width="640" Height="200">
+                                                <Line X1="0" Y1="0.5" X2="640" Y2="0.5"
+                                                      Stroke="{DynamicResource GridLineBrush}" StrokeThickness="1"/>
+                                                <Line X1="0" Y1="50"  X2="640" Y2="50"
+                                                      Stroke="{DynamicResource GridLineBrush}" StrokeThickness="1"/>
+                                                <Line X1="0" Y1="100" X2="640" Y2="100"
+                                                      Stroke="{DynamicResource GridLineBrush}" StrokeThickness="1"/>
+                                                <Line X1="0" Y1="150" X2="640" Y2="150"
+                                                      Stroke="{DynamicResource GridLineBrush}" StrokeThickness="1"/>
+                                                <Line X1="0" Y1="199" X2="640" Y2="199"
+                                                      Stroke="{DynamicResource GridLineBrush}" StrokeThickness="1"/>
+
+                                                <Path Data="{Binding RamAreaGeometry}" StrokeThickness="0"
+                                                      Visibility="{Binding ShowRamSeries, Converter={StaticResource BoolToVis}}">
+                                                    <Path.Fill>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                            <GradientStop Color="#5534D399" Offset="0"/>
+                                                            <GradientStop Color="#0034D399" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Path.Fill>
+                                                </Path>
+
+                                                <Path Data="{Binding RamLineGeometry}"
+                                                      Stroke="{DynamicResource AccentGreenBrush}" StrokeThickness="2"
+                                                      StrokeLineJoin="Round"
+                                                      Visibility="{Binding ShowRamSeries, Converter={StaticResource BoolToVis}}"/>
+
+                                                <Path Data="{Binding CpuAreaGeometry}" StrokeThickness="0"
+                                                      Visibility="{Binding ShowCpuSeries, Converter={StaticResource BoolToVis}}">
+                                                    <Path.Fill>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                            <GradientStop Color="#55FF9E2C" Offset="0"/>
+                                                            <GradientStop Color="#00FF9E2C" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Path.Fill>
+                                                </Path>
+
+                                                <Path Data="{Binding CpuLineGeometry}"
+                                                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"
+                                                      StrokeLineJoin="Round"
+                                                      Visibility="{Binding ShowCpuSeries, Converter={StaticResource BoolToVis}}"/>
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Border>
+
+                                    <UniformGrid Grid.Row="1" Grid.Column="1" Rows="1" Margin="4,7,4,0">
+                                        <TextBlock Text="2:00" Style="{StaticResource AxisLabel}" HorizontalAlignment="Left"/>
+                                        <TextBlock Text="1:45" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="1:30" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="1:15" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="1:00" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="0:45" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="0:30" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="0:15" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Now"  Style="{StaticResource AxisLabel}" HorizontalAlignment="Right"/>
+                                    </UniformGrid>
+                                </Grid>
+                            </Grid>
+                        </Grid>
+                    </controls:HudBorder>
+                </Grid>
+
+                <!-- ═══ WELLBEING · STORAGE · DRIVES · APPS ════════════════ -->
+                <Grid Margin="0,0,0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.5*"/>
+                        <ColumnDefinition Width="1.4*"/>
+                        <ColumnDefinition Width="1.35*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Digital Wellbeing -->
+                    <controls:HudBorder Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE9D9;" Style="{StaticResource SectionIcon}"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Digital Wellbeing" Style="{StaticResource TextHeading3}"/>
+                                        <TextBlock Text="Screen time &amp; top app usage"
+                                                   Style="{StaticResource TextCaption}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding WellbeingTotalText}" HorizontalAlignment="Right">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource TextBody}">
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="Total screen time" Style="{StaticResource TextCaption}"
+                                               HorizontalAlignment="Right"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Grid.Row="1">
+                                <!-- Weekly stacked bars (full width) -->
+                                <ItemsControl ItemsSource="{Binding ScreenTimeBars}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Rows="1"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="4,0">
+                                                <TextBlock Text="{Binding TimeText}"
+                                                           HorizontalAlignment="Center"
+                                                           Margin="0,0,0,6">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource TextFootnote}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+
+                                                <Grid Height="96" VerticalAlignment="Bottom">
+
+                                                    <!-- HUD measurement grid: faint rails the bars sit on. -->
+                                                    <Grid IsHitTestVisible="False" Opacity="0.45">
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="*"/>
+                                                            <RowDefinition Height="*"/>
+                                                            <RowDefinition Height="*"/>
+                                                            <RowDefinition Height="*"/>
+                                                            <RowDefinition Height="*"/>
+                                                        </Grid.RowDefinitions>
+                                                        <Border Grid.Row="1" Height="1" VerticalAlignment="Top"
+                                                                Background="{DynamicResource SeparatorBrush}"/>
+                                                        <Border Grid.Row="2" Height="1" VerticalAlignment="Top"
+                                                                Background="{DynamicResource SeparatorBrush}"/>
+                                                        <Border Grid.Row="3" Height="1" VerticalAlignment="Top"
+                                                                Background="{DynamicResource SeparatorBrush}"/>
+                                                        <Border Grid.Row="4" Height="1" VerticalAlignment="Top"
+                                                                Background="{DynamicResource SeparatorBrush}"/>
+                                                    </Grid>
+
+                                                    <!-- Empty gauge track, so a light day still reads as a slot. -->
+                                                    <Border CornerRadius="5" Margin="2,0"
+                                                            Background="{DynamicResource SeparatorBrush}"
+                                                            Opacity="0.22" IsHitTestVisible="False"/>
+
+                                                    <ItemsControl ItemsSource="{Binding Segments}" VerticalAlignment="Bottom">
+                                                        <ItemsControl.Clip>
+                                                            <MultiBinding Converter="{StaticResource RoundedClip}" ConverterParameter="5">
+                                                                <Binding Path="ActualWidth"  RelativeSource="{RelativeSource Self}"/>
+                                                                <Binding Path="ActualHeight" RelativeSource="{RelativeSource Self}"/>
+                                                            </MultiBinding>
+                                                        </ItemsControl.Clip>
+
+                                                        <!-- Today's stack gets a molten-amber bloom. -->
+                                                        <ItemsControl.Style>
+                                                            <Style TargetType="ItemsControl">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                                                        <Setter Property="Effect">
+                                                                            <Setter.Value>
+                                                                                <DropShadowEffect Color="#FF9E2C"
+                                                                                                  BlurRadius="18"
+                                                                                                  ShadowDepth="0"
+                                                                                                  Opacity="0.6"/>
+                                                                            </Setter.Value>
+                                                                        </Setter>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </ItemsControl.Style>
+
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border Height="{Binding Height}"
+                                                                        Background="{Binding Fill}"
+                                                                        ToolTip="{Binding Name}">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Style.Triggers>
+                                                                                <!-- Outline every plate of today's stack. -->
+                                                                                <DataTrigger Binding="{Binding DataContext.IsToday, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                                             Value="True">
+                                                                                    <Setter Property="BorderThickness" Value="1"/>
+                                                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <Grid>
+                                                                        <!-- Gloss: highlight bleeds off the top of each plate. -->
+                                                                        <Border IsHitTestVisible="False">
+                                                                            <Border.Background>
+                                                                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                                                    <GradientStop Color="#59FFFFFF" Offset="0"/>
+                                                                                    <GradientStop Color="#00FFFFFF" Offset="0.6"/>
+                                                                                </LinearGradientBrush>
+                                                                            </Border.Background>
+                                                                        </Border>
+                                                                        <!-- Crisp top lip, which stacks into a plated HUD look. -->
+                                                                        <Border Height="1.5" VerticalAlignment="Top"
+                                                                                Margin="1,0.5,1,0" Background="#8CFFFFFF"
+                                                                                IsHitTestVisible="False"/>
+                                                                        <Image Source="{Binding Icon}"
+                                                                               Width="14" Height="14"
+                                                                               RenderOptions.BitmapScalingMode="HighQuality"
+                                                                               Visibility="{Binding ShowIcon, Converter={StaticResource BoolToVis}}"/>
+                                                                        <TextBlock Text="{Binding Initial}"
+                                                                                   FontSize="10" FontWeight="SemiBold"
+                                                                                   Foreground="#FFFFFFFF"
+                                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                                   Visibility="{Binding ShowLetter, Converter={StaticResource BoolToVis}}"/>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+
+                                                    <!-- Emissive baseline: the zero rail. -->
+                                                    <Border VerticalAlignment="Bottom" Height="2" CornerRadius="1"
+                                                            Background="{DynamicResource SeparatorBrush}">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasSegments}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                    </Border>
+                                                </Grid>
+
+                                                <TextBlock Text="{Binding Label}"
+                                                           HorizontalAlignment="Center"
+                                                           Margin="0,8,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource TextCaption}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Top-app legend (horizontal, below bars) -->
+                                <ItemsControl ItemsSource="{Binding AppRanks}" Margin="0,12,0,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,16,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="10" Height="11" CornerRadius="2"
+                                                        Background="{Binding Accent}" VerticalAlignment="Center">
+                                                    <!-- Same lean as the nav rails, so the key reads HUD, not chart. -->
+                                                    <Border.LayoutTransform>
+                                                        <SkewTransform AngleX="-14"/>
+                                                    </Border.LayoutTransform>
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                                           Style="{StaticResource TextCaption}"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           Margin="8,0,0,0" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           MaxWidth="110"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding TimeText}"
+                                                           Style="{StaticResource TextCaption}"
+                                                           Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Grid>
+                    </controls:HudBorder>
+
+                    <!-- Storage -->
+                    <controls:HudBorder Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Card}" Margin="0" Padding="16">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xEDA2;" Style="{StaticResource SectionIcon}"/>
+                                    <TextBlock Text="Storage" Style="{StaticResource TextHeading3}"/>
+                                </StackPanel>
+                                <ComboBox Style="{StaticResource IOSComboBox}"
+                                          Grid.Column="1" VerticalAlignment="Center"
+                                          Width="110"
+                                          ItemsSource="{Binding DriveEntries}"
+                                          SelectedItem="{Binding SelectedDrive, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+
+                            <Grid Grid.Row="1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Grid Grid.Column="0" Width="128" Height="128" VerticalAlignment="Center">
+                                    <Ellipse Stroke="{DynamicResource SeparatorBrush}" StrokeThickness="12"
+                                             Margin="0"/>
+                                    <Path Stroke="{DynamicResource AccentBrush}" StrokeThickness="12"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                        <Path.Data>
+                                            <MultiBinding Converter="{StaticResource ArcRing}" ConverterParameter="12">
+                                                <Binding Path="StorageUsedFraction"/>
+                                                <Binding Path="ActualWidth"  RelativeSource="{RelativeSource AncestorType=Grid}"/>
+                                                <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=Grid}"/>
+                                            </MultiBinding>
+                                        </Path.Data>
+                                    </Path>
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding StorageDonutCenterValue}"
+                                                   FontFamily="{StaticResource MonoFont}"
+                                                   FontSize="24" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="{Binding StorageDonutCaption}"
+                                                   Style="{StaticResource TextCaption}"
+                                                   HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                                    <Grid Margin="0,0,0,9">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Grid.Column="0" Width="9" Height="9"
+                                                 Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="Used" Style="{StaticResource TextCaption}"
+                                                   Margin="8,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding StorageUsedGbText}"
+                                                   Style="{StaticResource TextBody}" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,9">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Grid.Column="0" Width="9" Height="9"
+                                                 Fill="{DynamicResource AccentGreenBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="Free" Style="{StaticResource TextCaption}"
+                                                   Margin="8,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding StorageFreeGbText}"
+                                                   Style="{StaticResource TextBody}" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Grid.Column="0" Width="9" Height="9"
+                                                 Fill="{DynamicResource TextDimBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="Total" Style="{StaticResource TextCaption}"
+                                                   Margin="8,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding StorageTotalGbText}"
+                                                   Style="{StaticResource TextBody}" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </controls:HudBorder>
+
+                    <!-- Drives -->
+                    <controls:HudBorder Grid.Column="2" Visibility="Collapsed" Style="{StaticResource Card}" Padding="16">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+                                <TextBlock Text="&#xE8B7;" Style="{StaticResource SectionIcon}"/>
+                                <TextBlock Text="Drives" Style="{StaticResource TextHeading3}"/>
+                            </StackPanel>
+
+                            <ItemsControl Grid.Row="1" ItemsSource="{Binding DriveEntries}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,14">
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets"
+                                                               FontSize="14" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextDimBrush}"
+                                                               Margin="0,0,8,0"/>
+                                                    <TextBlock Text="{Binding Name}"
+                                                               Style="{StaticResource TextBody}"
+                                                               FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Label}"
+                                                               Style="{StaticResource TextCaption}"
+                                                               VerticalAlignment="Center"
+                                                               Margin="8,0,0,0"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Summary}"
+                                                           Style="{StaticResource TextCaption}"
+                                                           VerticalAlignment="Center"
+                                                           Margin="8,0,0,0"/>
+                                            </Grid>
+                                            <ProgressBar Style="{StaticResource SlimProgressBar}"
+                                                         Foreground="{DynamicResource AccentBrush}"
+                                                         Minimum="0" Maximum="100"
+                                                         Value="{Binding UsedPercent, Mode=OneWay}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </controls:HudBorder>
+
+                    <!-- Apps Leaderboard removed — top apps now shown in the
+                         Digital Wellbeing legend. -->
+                </Grid>
+
+                <!-- ═══ RECENT ACTIVITY + SYSTEM INFO ══════════════════════ -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1*"/>
+                        <ColumnDefinition Width="1.19*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Recent Activity -->
+                    <controls:HudBorder Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0" Padding="18">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+                                <TextBlock Text="&#xE823;" Style="{StaticResource SectionIcon}"/>
+                                <TextBlock Text="Recent Activity" Style="{StaticResource TextHeading3}"/>
+                            </StackPanel>
+
+                            <ItemsControl Grid.Row="1" ItemsSource="{Binding RecentActivity}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,14">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Grid.Column="0" Width="7" Height="7"
+                                                     Fill="{DynamicResource AccentGreenBrush}"
+                                                     VerticalAlignment="Top" Margin="0,6,12,0"/>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding Title}"
+                                                           Style="{StaticResource TextBody}"
+                                                           FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding Description}"
+                                                           Style="{StaticResource TextCaption}"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding TimeAgo}"
+                                                       Style="{StaticResource TextCaption}"
+                                                       VerticalAlignment="Top"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </controls:HudBorder>
+
+                    <!-- System Info -->
+                    <controls:HudBorder Grid.Column="1" Style="{StaticResource Card}" Padding="18">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Device icon (vector monitor, no container pill) -->
+                            <Viewbox Grid.Column="0" Width="88" Height="78" Margin="0,0,20,0"
+                                     HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Grid Width="64" Height="56">
+                                    <Grid.Effect>
+                                        <DropShadowEffect Color="#FF9E2C" BlurRadius="16"
+                                                          ShadowDepth="0" Opacity="0.45"/>
+                                    </Grid.Effect>
+
+                                    <!-- Bezel -->
+                                    <Path Fill="#B30D0A18"
+                                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"
+                                          Data="M3,3 H61 V43 H3 Z"/>
+
+                                    <!-- Screen -->
+                                    <Path Data="M9,8 H55 V37 H9 Z">
+                                        <Path.Fill>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#FF7C3AED" Offset="0"/>
+                                                <GradientStop Color="#FFFF9E2C" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Path.Fill>
+                                    </Path>
+
+                                    <!-- Scan lines, for the HUD read -->
+                                    <Path Stroke="#26FFFFFF" StrokeThickness="1"
+                                          Data="M11,15 H53 M11,21 H53 M11,27 H53"/>
+
+                                    <!-- Neck + stand -->
+                                    <Path Fill="{DynamicResource AccentBrush}"
+                                          Data="M29,43 H35 V50 H29 Z"/>
+                                    <Path Fill="{DynamicResource AccentBrush}"
+                                          Data="M17,50 H47 V55 H17 Z"/>
+                                </Grid>
+                            </Viewbox>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding DeviceName}"
+                                           Style="{StaticResource TextHeading2}"/>
+                                <TextBlock Text="{Binding OsVersion}"
+                                           Style="{StaticResource TextCaption}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,0"/>
+                                <Button Style="{StaticResource PrimaryButton}"
+                                        Content="System Info"
+                                        FontSize="12"
+                                        Padding="14,6"
+                                        MinHeight="30"
+                                        HorizontalAlignment="Left"
+                                        Margin="0,10,0,0"
+                                        Click="OnSystemInfoClick"/>
+                            </StackPanel>
+
+                            <!-- Specs -->
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" MinWidth="230">
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="&#xE950;" FontFamily="Segoe MDL2 Assets"
+                                               FontSize="14" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0"/>
+                                    <TextBlock Grid.Column="1" Text="CPU" Style="{StaticResource TextCaption}"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+                                        <TextBlock Text="{Binding CpuName}" Style="{StaticResource TextBody}"
+                                                   FontWeight="SemiBold" HorizontalAlignment="Right"
+                                                   TextTrimming="CharacterEllipsis" MaxWidth="150"/>
+                                        <TextBlock Text="{Binding CpuSpeedText}" Style="{StaticResource TextCaption}"
+                                                   HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets"
+                                               FontSize="14" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0"/>
+                                    <TextBlock Grid.Column="1" Text="GPU" Style="{StaticResource TextCaption}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding GpuName}" Style="{StaticResource TextBody}"
+                                               FontWeight="SemiBold" HorizontalAlignment="Right"
+                                               TextTrimming="CharacterEllipsis" MaxWidth="170"/>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="&#xE7C4;" FontFamily="Segoe MDL2 Assets"
+                                               FontSize="14" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0"/>
+                                    <TextBlock Grid.Column="1" Text="RAM" Style="{StaticResource TextCaption}"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+                                        <TextBlock Text="{Binding RamTotal}" Style="{StaticResource TextBody}"
+                                                   FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                        <TextBlock Text="{Binding RamUsedTotalText, StringFormat={}{0} used}"
+                                                   Style="{StaticResource TextCaption}"
+                                                   HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </controls:HudBorder>
+                </Grid>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Loading overlay -->
+        <Border Grid.RowSpan="2"
+                Background="{DynamicResource BackgroundBrush}"
+                Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="&#xE895;" Style="{StaticResource StateIcon}"
+                           Foreground="{DynamicResource AccentBrush}"/>
+                <TextBlock Text="Collecting system information…"
+                           Style="{StaticResource TextHeading3}"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,12"/>
+                <TextBlock Text="Reading system data and drive information."
+                           Style="{StaticResource TextCaption}"
+                           HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+    </Grid>
+</Page>

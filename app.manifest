@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="TyxovTools.app"/>
+
+  <!--
+    Elevation model
+
+    RequestedExecutionLevel = asInvoker: Tyxov Tools starts at the invoking
+    user's default token and never auto-prompts for elevation. Administrative
+    operations (e.g. cleaning machine-wide locations, disabling machine-scope
+    startup items) run only when the process is already elevated — the user
+    launches the app "as administrator" when those features are needed.
+
+    Switching this to requireAdministrator would force a UAC prompt on every
+    launch; switching to highestAvailable would silently elevate when the user
+    is already an admin. Both change the trust model, so this value is
+    intentional and must stay asInvoker.
+  -->
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
+    <security>
+      <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+
+  <!-- Declare Windows 10/11 support so version APIs behave correctly. -->
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10 and Windows 11 -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+    </application>
+  </compatibility>
+
+  <!-- Per-monitor DPI awareness for crisp rendering across scaled displays. -->
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+</assembly>

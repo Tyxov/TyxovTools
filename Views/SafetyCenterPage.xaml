@@ -1,0 +1,659 @@
+﻿<Page x:Class="TyxovTools.Views.SafetyCenterPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:vm="clr-namespace:TyxovTools.ViewModels"
+      xmlns:views="clr-namespace:TyxovTools.Views"
+      xmlns:models="clr-namespace:TyxovTools.Models"
+      xmlns:controls="clr-namespace:TyxovTools.Controls"
+      Background="Transparent">
+
+    <Page.Resources>
+        <ResourceDictionary>
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+            <views:InverseBoolToVisConverter x:Key="InvBoolToVis"/>
+            <views:StringEqualityConverter x:Key="StringEq"/>
+            <views:SectionVisibilityConverter x:Key="SectionVis"/>
+        </ResourceDictionary>
+    </Page.Resources>
+
+    <Page.DataContext>
+        <vm:SafetyCenterViewModel/>
+    </Page.DataContext>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>  <!-- Header -->
+            <RowDefinition Height="Auto"/>  <!-- Toolbar -->
+            <RowDefinition Height="Auto"/>  <!-- Section tabs -->
+            <RowDefinition Height="*"/>     <!-- Active section -->
+            <RowDefinition Height="Auto"/>  <!-- Status bar -->
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="28,24,28,0" Orientation="Horizontal">
+            <TextBlock Text="&#xEA18;" Style="{StaticResource PageHeaderGlyph}"
+                       Foreground="{StaticResource IconTileGreen}"/>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Safety Center"
+                           Style="{StaticResource TextHeading1}"/>
+                <TextBlock Style="{StaticResource TextBody}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,3,0,0"
+                           Text="Every change Tyxov Tools makes is logged, backed up and listed here. Review the operation history, re-enable a disabled startup item, and find each log file. This screen only changes something when you explicitly roll a startup item back."/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Toolbar -->
+        <controls:HudBorder Grid.Row="1" Style="{StaticResource Card}" Margin="28,16,28,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="170"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" Text="Module" VerticalAlignment="Center"
+                           Style="{StaticResource TextCaption}"/>
+                <ComboBox Grid.Column="2"
+                          Style="{StaticResource IOSComboBox}"
+                          ItemsSource="{Binding ModuleFilters}"
+                          SelectedItem="{Binding ModuleFilter, Mode=TwoWay}"/>
+
+                <TextBox Grid.Column="4"
+                         Style="{StaticResource IOSTextBox}"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+
+                <Button Grid.Column="6"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding RefreshCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72C;" Style="{StaticResource ButtonIcon}"/>
+                        <TextBlock Text="Refresh"/>
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="8"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding ExportCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE896;" Style="{StaticResource ButtonIcon}"/>
+                        <TextBlock Text="Export"/>
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="10"
+                        Style="{StaticResource LinkButton}"
+                        Command="{Binding ClearFiltersCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE894;" Style="{StaticResource ButtonIcon}"/>
+                        <TextBlock Text="Clear"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </controls:HudBorder>
+
+        <!-- Section tabs — one panel of the screen per button, mirroring the
+             Software Manager filter tabs. -->
+        <ItemsControl Grid.Row="2" Margin="28,0,28,14" ItemsSource="{Binding Sections}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Content="{Binding}"
+                            Margin="0,0,6,0"
+                            MinWidth="80"
+                            Command="{Binding DataContext.SetSectionCommand,
+                                      RelativeSource={RelativeSource AncestorType=Page}}"
+                            CommandParameter="{Binding}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource NavButton}">
+                                <Setter Property="Padding" Value="14,6"/>
+                                <Setter Property="FontSize" Value="12"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <!-- Idle tab: the shared dark-glass diagonal,
+                                                 so this local template matches the global
+                                                 button family instead of a flat fill. -->
+                                            <Border x:Name="Fill"
+                                                    CornerRadius="8"
+                                                    RenderTransformOrigin="0.5,0.5"
+                                                    Background="{DynamicResource SecondaryButtonGradient}"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <Border.RenderTransform>
+                                                    <!-- Skew leads the group so the press
+                                                         scale runs inside the lean. -->
+                                                    <TransformGroup>
+                                                        <SkewTransform AngleX="-12"/>
+                                                        <ScaleTransform x:Name="Press"/>
+                                                    </TransformGroup>
+                                                </Border.RenderTransform>
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                  RenderTransformOrigin="0.5,0.5">
+                                                    <ContentPresenter.RenderTransform>
+                                                        <SkewTransform AngleX="12"/>
+                                                    </ContentPresenter.RenderTransform>
+                                                </ContentPresenter>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Fill" Property="Background"
+                                                            Value="{DynamicResource PrimaryButtonHoverGradient}"/>
+                                                    <Setter Property="Foreground"
+                                                            Value="{DynamicResource OnAccentStrongBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Trigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                 Storyboard.TargetProperty="ScaleX"
+                                                                                 To="0.96" Duration="0:0:0.09"
+                                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                                <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                 Storyboard.TargetProperty="ScaleY"
+                                                                                 To="0.96" Duration="0:0:0.09"
+                                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.EnterActions>
+                                                    <Trigger.ExitActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                 Storyboard.TargetProperty="ScaleX"
+                                                                                 To="1" Duration="0:0:0.26"
+                                                                                 EasingFunction="{StaticResource EaseSpring}"/>
+                                                                <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                 Storyboard.TargetProperty="ScaleY"
+                                                                                 To="1" Duration="0:0:0.26"
+                                                                                 EasingFunction="{StaticResource EaseSpring}"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.ExitActions>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Value="True">
+                                        <DataTrigger.Binding>
+                                            <MultiBinding Converter="{StaticResource StringEq}">
+                                                <Binding/>
+                                                <Binding Path="DataContext.ActiveSection"
+                                                         RelativeSource="{RelativeSource AncestorType=Page}"/>
+                                            </MultiBinding>
+                                        </DataTrigger.Binding>
+                                        <Setter Property="Foreground" Value="{DynamicResource OnAccentStrongBrush}"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="Button">
+                                                    <!-- Active tab: the amber accent diagonal, the
+                                                         same fill the active nav row carries. -->
+                                                    <Border x:Name="Fill"
+                                                            CornerRadius="8"
+                                                            RenderTransformOrigin="0.5,0.5"
+                                                            Background="{DynamicResource PrimaryButtonGradient}"
+                                                            Padding="{TemplateBinding Padding}">
+                                                        <Border.RenderTransform>
+                                                            <!-- Skew leads the group so the press
+                                                                 scale runs inside the lean. -->
+                                                            <TransformGroup>
+                                                                <SkewTransform AngleX="-12"/>
+                                                                <ScaleTransform x:Name="Press"/>
+                                                            </TransformGroup>
+                                                        </Border.RenderTransform>
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                          RenderTransformOrigin="0.5,0.5">
+                                                            <ContentPresenter.RenderTransform>
+                                                                <SkewTransform AngleX="12"/>
+                                                            </ContentPresenter.RenderTransform>
+                                                        </ContentPresenter>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsPressed" Value="True">
+                                                            <Trigger.EnterActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                         Storyboard.TargetProperty="ScaleX"
+                                                                                         To="0.96" Duration="0:0:0.09"
+                                                                                         EasingFunction="{StaticResource EaseOut}"/>
+                                                                        <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                         Storyboard.TargetProperty="ScaleY"
+                                                                                         To="0.96" Duration="0:0:0.09"
+                                                                                         EasingFunction="{StaticResource EaseOut}"/>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </Trigger.EnterActions>
+                                                            <Trigger.ExitActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                         Storyboard.TargetProperty="ScaleX"
+                                                                                         To="1" Duration="0:0:0.26"
+                                                                                         EasingFunction="{StaticResource EaseSpring}"/>
+                                                                        <DoubleAnimation Storyboard.TargetName="Press"
+                                                                                         Storyboard.TargetProperty="ScaleY"
+                                                                                         To="1" Duration="0:0:0.26"
+                                                                                         EasingFunction="{StaticResource EaseSpring}"/>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </Trigger.ExitActions>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Active section -->
+        <Grid Grid.Row="3" Margin="28,0,28,14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="0"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Operation history — no glass panel here: the rows are the
+                 content, so the list sits straight on the page backdrop. -->
+            <Border Grid.Row="0"
+                    Background="Transparent"
+                    Padding="0"
+                    Visibility="{Binding ActiveSection, Converter={StaticResource SectionVis}, ConverterParameter=Operation history}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="0"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="16,16,16,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                            <TextBlock Text="&#xE9D9;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="Operation history"
+                                       Style="{StaticResource TextHeading3}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Style="{StaticResource TextCaption}" VerticalAlignment="Center">
+                            <Run Text="{Binding FilteredCount, Mode=OneWay}"/>
+                            <Run Text=" shown  ·  "/>
+                            <Run Text="{Binding TotalCount, Mode=OneWay}"/>
+                            <Run Text=" recorded"/>
+                        </TextBlock>
+                    </Grid>
+
+                    <ListBox Grid.Row="1"
+                             ItemsSource="{Binding EntriesView}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Margin="8,4,8,8"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="0,1"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd"
+                                                    Background="Transparent"
+                                                    CornerRadius="{StaticResource RadiusRow}"
+                                                    Padding="8,6">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowHoverBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentFillBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                        <Border CornerRadius="6"
+                                                Padding="7,3"
+                                                Margin="0,0,10,0"
+                                                VerticalAlignment="Center">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Severity}" Value="{x:Static models:LogSeverity.Success}">
+                                                            <Setter Property="Background" Value="{DynamicResource SuccessFillBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Severity}" Value="{x:Static models:LogSeverity.Warning}">
+                                                            <Setter Property="Background" Value="{DynamicResource WarningFillBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Severity}" Value="{x:Static models:LogSeverity.Error}">
+                                                            <Setter Property="Background" Value="{DynamicResource DangerFillBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock FontFamily="Segoe MDL2 Assets"
+                                                           FontSize="11"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,5,0"
+                                                           Text="&#xE946;">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Severity}" Value="{x:Static models:LogSeverity.Success}">
+                                                                    <Setter Property="Text" Value="&#xE930;"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Severity}" Value="{x:Static models:LogSeverity.Warning}">
+                                                                    <Setter Property="Text" Value="&#xE7BA;"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Severity}" Value="{x:Static models:LogSeverity.Error}">
+                                                                    <Setter Property="Text" Value="&#xE783;"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Action}" FontSize="10"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <TextBlock Text="{Binding Summary}"
+                                                   Style="{StaticResource TextBody}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,10,0"
+                                                   ToolTip="{Binding Summary}"/>
+
+                                        <TextBlock Text="{Binding TimeDisplay}"
+                                                   Style="{StaticResource TextCaption}"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <TextBlock Style="{StaticResource TextCaption}"
+                                               Foreground="{DynamicResource TextDimBrush}"
+                                               TextTrimming="CharacterEllipsis"
+                                               Margin="0,3,0,0"
+                                               ToolTip="{Binding Detail}"
+                                               Visibility="{Binding HasDetail, Converter={StaticResource BoolToVis}}">
+                                        <Run Text="{Binding ModuleLabel, Mode=OneWay}"/>
+                                        <Run Text="  ·  "/>
+                                        <Run Text="{Binding Detail, Mode=OneWay}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <StackPanel Grid.Row="2"
+                                Margin="16,24,16,24"
+                                Visibility="{Binding HasEntries, Converter={StaticResource InvBoolToVis}}">
+                        <TextBlock Text="&#xE9CE;" Style="{StaticResource StateIcon}"/>
+                        <TextBlock Text="No operations recorded yet — nothing has been changed on this machine."
+                                   Style="{StaticResource TextBody}"
+                                   Foreground="{DynamicResource TextDimBrush}"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Backups & rollback — no glass panel, contents only. -->
+            <ScrollViewer Grid.Row="0"
+                          VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding ActiveSection, Converter={StaticResource SectionVis}, ConverterParameter=Backups &amp; rollback}">
+                <StackPanel>
+                    <Border Background="Transparent" Padding="16,16,16,8">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE895;" Style="{StaticResource SectionIcon}"/>
+                                <TextBlock Text="Backups &amp; rollback"
+                                           Style="{StaticResource TextHeading3}"
+                                           Margin="0,0,0,4"/>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource TextCaption}"
+                                       TextWrapping="Wrap"
+                                       Text="Startup items you disabled are kept in a backup and can be re-enabled here. Cleaning, compression and application removal cannot be undone from this screen — those operations are logged above for your records."/>
+
+                            <Border Height="1" Background="{DynamicResource SeparatorBrush}" Margin="0,10,0,4"/>
+
+                            <ListBox ItemsSource="{Binding DisabledStartupItems}"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                     Visibility="{Binding HasRollbackItems, Converter={StaticResource BoolToVis}}">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="Padding" Value="0,6"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="Bd"
+                                                            Background="Transparent"
+                                                            CornerRadius="{StaticResource RadiusRow}"
+                                                            Padding="{TemplateBinding Padding}">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowHoverBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding Name}"
+                                                           Style="{StaticResource TextBody}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Name}"/>
+                                                <TextBlock Style="{StaticResource TextCaption}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Margin="0,2,0,0"
+                                                           ToolTip="{Binding Command}">
+                                                    <Run Text="{Binding Source, Mode=OneWay}"/>
+                                                    <Run Text="  ·  "/>
+                                                    <Run Text="{Binding ScopeDisplay, Mode=OneWay}"/>
+                                                    <Run Text="  ·  "/>
+                                                    <Run Text="{Binding Command, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+
+                                            <Button Grid.Column="1"
+                                                    Style="{StaticResource SecondaryButton}"
+                                                    Padding="14,6"
+                                                    VerticalAlignment="Center"
+                                                    Command="{Binding DataContext.RestoreCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    CommandParameter="{Binding}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE895;" Style="{StaticResource ButtonIcon}"/>
+                                                    <TextBlock Text="Re-enable"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <StackPanel Margin="0,14,0,4"
+                                        Visibility="{Binding HasRollbackItems, Converter={StaticResource InvBoolToVis}}">
+                                <TextBlock Text="&#xE9CE;" Style="{StaticResource StateIcon}"/>
+                                <TextBlock Text="No disabled startup items — there is nothing to roll back."
+                                           Style="{StaticResource TextBody}"
+                                           Foreground="{DynamicResource TextDimBrush}"
+                                           TextWrapping="Wrap"
+                                           TextAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Log & backup locations — no glass panel, contents only. -->
+            <ScrollViewer Grid.Row="0"
+                          VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding ActiveSection, Converter={StaticResource SectionVis}, ConverterParameter=Log &amp; backup locations}">
+                <StackPanel>
+                    <Border Background="Transparent" Padding="16,16,16,8">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8B7;" Style="{StaticResource SectionIcon}"/>
+                                <TextBlock Text="Log &amp; backup locations"
+                                           Style="{StaticResource TextHeading3}"
+                                           Margin="0,0,0,10"/>
+                            </StackPanel>
+
+                            <ItemsControl ItemsSource="{Binding Sources}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="90"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0" Text="{Binding Label}"
+                                                       Style="{StaticResource TextBody}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"
+                                                       ToolTip="{Binding Label}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Path}"
+                                                       Style="{StaticResource TextCaption}"
+                                                       Foreground="{DynamicResource TextDimBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,10,0"
+                                                       ToolTip="{Binding Path}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding SizeDisplay}"
+                                                       Style="{StaticResource TextCaption}"
+                                                       VerticalAlignment="Center"/>
+                                            <Button Grid.Column="3"
+                                                    Style="{StaticResource LinkButton}"
+                                                    Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding Path}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE8B7;" Style="{StaticResource ButtonIcon}"/>
+                                                    <TextBlock Text="Open folder"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Error banner -->
+            <Border Grid.Row="1"
+                    Margin="0,10,0,0"
+                    Padding="14,11"
+                    CornerRadius="10"
+                    Background="{DynamicResource DangerFillBrush}"
+                    Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE783;"
+                               FontFamily="Segoe MDL2 Assets"
+                               FontSize="14"
+                               Foreground="{DynamicResource DangerBrush}"
+                               VerticalAlignment="Top"
+                               Margin="0,1,10,0"/>
+                    <TextBlock Text="{Binding ErrorMessage}"
+                               Style="{StaticResource TextBody}"
+                               Foreground="{DynamicResource DangerBrush}"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Status bar -->
+        <Border Grid.Row="4"
+                Margin="28,0,28,18"
+                Padding="12,8"
+                CornerRadius="10"
+                Background="{DynamicResource SurfaceElevatedBrush}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding StatusMessage}"
+                               Style="{StaticResource TextCaption}"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding StatusMessage}"/>
+                    <TextBlock Text="{Binding Summary}"
+                               Style="{StaticResource TextCaption}"
+                               Margin="0,2,0,0"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding Summary}"/>
+                </StackPanel>
+
+                <!-- Loader-logo flipbook in place of the indeterminate bar;
+                     the clip's black is already keyed to alpha. -->
+                <controls:LogoLoop Grid.Column="1"
+                                   Width="36" Height="20"
+                                   VerticalAlignment="Center"
+                                   FrameCount="63" Columns="8" Fps="30"
+                                   Source="Assets/Video/loader-sheet.png"
+                                   Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

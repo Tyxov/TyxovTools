@@ -1,0 +1,1087 @@
+<Window x:Class="TyxovTools.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:TyxovTools.ViewModels"
+        xmlns:views="clr-namespace:TyxovTools.Views"
+        xmlns:controls="clr-namespace:TyxovTools.Controls"
+        xmlns:local="clr-namespace:TyxovTools"
+        Title="Tyxov Tools"
+        Icon="Assets/Images/TyxovTools.ico"
+        Height="744" Width="1164"
+        MinHeight="624" MinWidth="924"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        FontFamily="{StaticResource UIFont}"
+        Background="Transparent">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="46"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="0"
+                      CornerRadius="0"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <views:StringEqualityConverter x:Key="StrEq"/>
+            <views:RoundedClipConverter x:Key="ShellClip"/>
+
+            <!-- ── Per-page nav glass tints ──────────────────────────────────
+                 One identity colour per tab, expressed as the SAME frosted
+                 recipe the cards use (a sheen top-left fading into the colour,
+                 then a deeper shade bottom-right) — so the nav reads as tinted
+                 glass, not flat paint. Alpha keeps the backdrop showing
+                 through: that translucency is what sells the glass.
+
+                 Each Button points local:NavMotion.Tint at one of these; the
+                 template paints the rest slab, the hover pill and the active
+                 pill from it, so a tab's colour follows it through every
+                 state. -->
+            <LinearGradientBrush x:Key="NavTintDashboard" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFA5F3FC" Offset="0"/>
+                <GradientStop Color="#FF22D3EE" Offset="0.45"/>
+                <GradientStop Color="#FF0E7490" Offset="1"/>
+            </LinearGradientBrush>
+            <!-- Game Space leans lime: the one hue in the set that reads as
+                 "play" next to the calmer teal/violet/amber of the tools. -->
+            <LinearGradientBrush x:Key="NavTintGaming" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFD9F99D" Offset="0"/>
+                <GradientStop Color="#FF84CC16" Offset="0.45"/>
+                <GradientStop Color="#FF3F6212" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="NavTintOptimizer" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFFDBA74" Offset="0"/>
+                <GradientStop Color="#FFF97316" Offset="0.45"/>
+                <GradientStop Color="#FF9A3412" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="NavTintCompressor" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FF6EE7B7" Offset="0"/>
+                <GradientStop Color="#FF10B981" Offset="0.45"/>
+                <GradientStop Color="#FF065F46" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="NavTintCleaner" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FF7DD3FC" Offset="0"/>
+                <GradientStop Color="#FF0EA5E9" Offset="0.45"/>
+                <GradientStop Color="#FF075985" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="NavTintSoftwareManager" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFF9A8D4" Offset="0"/>
+                <GradientStop Color="#FFEC4899" Offset="0.45"/>
+                <GradientStop Color="#FF831843" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="NavTintSafetyCenter" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFFDA4AF" Offset="0"/>
+                <GradientStop Color="#FFE11D48" Offset="0.45"/>
+                <GradientStop Color="#FF881337" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="NavTintSettings" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FFA5B4FC" Offset="0"/>
+                <GradientStop Color="#FF6366F1" Offset="0.45"/>
+                <GradientStop Color="#FF312E81" Offset="1"/>
+            </LinearGradientBrush>
+
+            <!-- Nav rim. Brighter than the card hairline so each rhombus reads
+                 as a defined button rather than a faint wash: a white edge that
+                 is strongest top-left and fades away bottom-right, exactly the
+                 way a lit pane of glass catches the light. -->
+            <LinearGradientBrush x:Key="NavStroke" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#B3FFFFFF" Offset="0"/>
+                <GradientStop Color="#66FFFFFF" Offset="0.5"/>
+                <GradientStop Color="#38FFFFFF" Offset="1"/>
+            </LinearGradientBrush>
+
+            <!-- Rotating rim stroke, hover only. The tile's own BorderBrush
+                 carries a narrow bright band; here the gradient's axis is
+                 walked around the box centre in eighth-turns on a loop, so the
+                 band chases the edge. Points are expressed in the brush's
+                 default relative space, so the ring scales with the pill when a
+                 row opens.
+
+                 Gated on the same hover/focus flag that opens the row
+                 (NavMotion.IsExpanded, pushed up by the Button style), so the
+                 rim is dead still at rest and only comes alive while the row is
+                 under the pointer. The spin is stopped on exit, not just hidden,
+                 so idle rows cost nothing.
+
+                 Declared before the NavItem template that uses it: a
+                 StaticResource inside a template resolves in parse order. -->
+            <Style x:Key="NavStrokeRotate" TargetType="Border">
+                <Setter Property="Opacity" Value="0"/>
+                <Style.Triggers>
+                    <DataTrigger Value="True">
+                        <DataTrigger.Binding>
+                            <Binding Path="(local:NavMotion.IsExpanded)"
+                                     RelativeSource="{RelativeSource AncestorType=Button}"/>
+                        </DataTrigger.Binding>
+                        <DataTrigger.EnterActions>
+                          <BeginStoryboard x:Name="StrokeFade">
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                 To="1" Duration="0:0:0.16"
+                                                 EasingFunction="{StaticResource EaseOut}"/>
+                            </Storyboard>
+                          </BeginStoryboard>
+                          <BeginStoryboard x:Name="StrokeSpin">
+                            <Storyboard>
+                                <PointAnimationUsingKeyFrames
+                                        Storyboard.TargetProperty="(Border.BorderBrush).(LinearGradientBrush.StartPoint)"
+                                        Duration="0:0:5" RepeatBehavior="Forever">
+                                    <LinearPointKeyFrame KeyTime="0:0:0"    Value="1,0.5"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:0.625" Value="0.8536,0.8536"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:1.25"  Value="0.5,1"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:1.875" Value="0.1464,0.8536"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:2.5"   Value="0,0.5"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:3.125" Value="0.1464,0.1464"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:3.75"  Value="0.5,0"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:4.375" Value="0.8536,0.1464"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:5"     Value="1,0.5"/>
+                                </PointAnimationUsingKeyFrames>
+                                <PointAnimationUsingKeyFrames
+                                        Storyboard.TargetProperty="(Border.BorderBrush).(LinearGradientBrush.EndPoint)"
+                                        Duration="0:0:5" RepeatBehavior="Forever">
+                                    <LinearPointKeyFrame KeyTime="0:0:0"    Value="0,0.5"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:0.625" Value="0.1464,0.1464"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:1.25"  Value="0.5,0"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:1.875" Value="0.8536,0.1464"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:2.5"   Value="1,0.5"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:3.125" Value="0.8536,0.8536"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:3.75"  Value="0.5,1"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:4.375" Value="0.1464,0.8536"/>
+                                    <LinearPointKeyFrame KeyTime="0:0:5"     Value="0,0.5"/>
+                                </PointAnimationUsingKeyFrames>
+                            </Storyboard>
+                          </BeginStoryboard>
+                        </DataTrigger.EnterActions>
+                        <DataTrigger.ExitActions>
+                          <StopStoryboard BeginStoryboardName="StrokeSpin"/>
+                          <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                 To="0" Duration="0:0:0.24"
+                                                 EasingFunction="{StaticResource EaseOut}"/>
+                            </Storyboard>
+                          </BeginStoryboard>
+                        </DataTrigger.ExitActions>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- Sidebar row — a standalone skewed tile ("rhombus") per page,
+                 with no shared rail behind them: each row paints its own slab,
+                 so the nav reads as a stack of separate buttons rather than one
+                 bar. The active row fills solid with the accent.
+
+                 "Which row is selected" is only known at Style level (it
+                 compares the button's DataContext to its Tag, and a
+                 ControlTemplate trigger cannot see either). So the Style
+                 pushes that answer into the NavMotion.IsActive attached
+                 flag, which the template *can* trigger on.
+
+                 The same trick carries "this row is hovered or keyboard
+                 focused" into NavMotion.IsExpanded, which is what widens the
+                 row and reveals its name. -->
+            <Style x:Key="NavItem" TargetType="Button" BasedOn="{StaticResource NavButton}">
+                <Setter Property="local:NavMotion.IsActive" Value="False"/>
+                <Setter Property="local:NavMotion.IsExpanded" Value="False"/>
+                <Setter Property="MinHeight" Value="56"/>
+                <!-- 6px top and bottom do not collapse between siblings, so the
+                     gap between two slabs is 12px — enough that each rhombus
+                     reads as its own button rather than a segment of one bar,
+                     while letting all eight rows plus the pinned Settings row
+                     fit the fixed-height rail without clipping. -->
+                <Setter Property="Margin"    Value="0,6"/>
+                <!-- 21 = the glyph's left inset that lands the 26px icon dead
+                     centre of the 56px tile below (tile spans 6..62 inside the
+                     row, so its centre is 34; 34 - 13 = 21). The extra inset
+                     over the old 13 is the tile's grown padding. -->
+                <Setter Property="Padding"   Value="21,0,0,0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                <!-- A click leaves the row keyboard-focused, which would hold
+                     its name open after the pointer has gone. Release that
+                     focus as the pointer leaves so a clicked row collapses
+                     exactly like a hovered one. -->
+                <EventSetter Event="MouseLeave" Handler="OnNavItemMouseLeave"/>
+                <!-- A click also shuts the row on the spot: the pointer is
+                     still resting on it, so hover alone would keep it open. -->
+                <EventSetter Event="Click" Handler="OnNavItemClick"/>
+                <!-- And once keyboard focus goes, drop the click's suppression
+                     so a row activated from the keyboard re-opens on its next
+                     visit instead of staying pinned shut. -->
+                <EventSetter Event="LostKeyboardFocus" Handler="OnNavItemLostFocus"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <!-- Transparent fill so the whole row is hit-testable
+                                 (an empty Grid is not), which is what lets
+                                 IsMouseOver fire across the full button width
+                                 rather than only over the glyph. -->
+                            <Grid x:Name="Root" Background="Transparent"
+                                  RenderTransformOrigin="0.5,0.5">
+                                <Grid.RenderTransform>
+                                    <ScaleTransform x:Name="RootScale"/>
+                                </Grid.RenderTransform>
+
+                                <!-- Chip host. A Canvas, not a Grid: a Canvas
+                                     measures its children with infinite width,
+                                     so a tile that grows to 240 does not exceed
+                                     its measure constraint and therefore gets no
+                                     implicit layout clip. (In a fixed-width Grid
+                                     the grown tile is silently clipped back to
+                                     the chip width — that is why the pill never
+                                     looked wider.) The Canvas itself stays 56
+                                     wide, so the grown tile overhangs it without
+                                     resizing the row. -->
+                                <Canvas Width="56" Height="56"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Margin="6,0,0,0">
+
+                                    <!-- Rest slab. Every row paints its own slab
+                                         so the buttons stand alone instead of
+                                         sitting on one shared bar. Filled with
+                                         the row's own tint as a SOLID gradient;
+                                         the dim rest look comes from an opaque
+                                         black scrim, not from opacity, so the
+                                         wallpaper never bleeds through and the
+                                         slab reads as a gradient, not glass.
+                                         Skewed into a rhombus; because the skew
+                                         is a render transform its lean stays
+                                         constant as the row widens. -->
+                                    <Border x:Name="RestTile"
+                                            Width="56" Height="56"
+                                            Canvas.Left="0" Canvas.Top="0"
+                                            CornerRadius="{StaticResource RadiusRow}"
+                                            Background="{Binding (local:NavMotion.Tint), RelativeSource={RelativeSource TemplatedParent}}"
+                                            BorderThickness="0"
+                                            RenderTransformOrigin="0.5,0.5"
+                                            SnapsToDevicePixels="True">
+                                        <Border.RenderTransform>
+                                            <SkewTransform AngleX="-12"/>
+                                        </Border.RenderTransform>
+                                        <!-- Opaque scrim: dims the tint without
+                                             letting the shell behind show through. -->
+                                        <Border CornerRadius="{StaticResource RadiusRow}"
+                                                Background="#000000" Opacity="0.32"/>
+                                    </Border>
+
+                                    <!-- Active tile: the row's tint, full
+                                         strength — a lit glass rhombus. The
+                                         Skew leads the transform group so the
+                                         spring scale runs inside the lean. -->
+                                    <Border x:Name="SelTile"
+                                            Width="56" Height="56"
+                                            Canvas.Left="0" Canvas.Top="0"
+                                            CornerRadius="{StaticResource RadiusRow}"
+                                            Background="{Binding (local:NavMotion.Tint), RelativeSource={RelativeSource TemplatedParent}}"
+                                            BorderThickness="0"
+                                            Effect="{StaticResource CardShadow}"
+                                            Opacity="0"
+                                            RenderTransformOrigin="0.5,0.5"
+                                            SnapsToDevicePixels="True">
+                                        <Border.RenderTransform>
+                                            <TransformGroup>
+                                                <SkewTransform AngleX="-12"/>
+                                                <ScaleTransform/>
+                                            </TransformGroup>
+                                        </Border.RenderTransform>
+                                    </Border>
+
+                                    <!-- Expand tile. Same tint as the active tile,
+                                         so a hovered row reads as the selected one
+                                         opened up — the icon and name sit on tinted
+                                         glass, not a grey wash. Rest footprint
+                                         matches the active tile exactly so the two
+                                         never jump on entry. -->
+                                    <Border x:Name="HoverTile"
+                                            Width="56" Height="56"
+                                            Canvas.Left="0" Canvas.Top="0"
+                                            CornerRadius="{StaticResource RadiusRow}"
+                                            Background="{Binding (local:NavMotion.Tint), RelativeSource={RelativeSource TemplatedParent}}"
+                                            BorderThickness="0"
+                                            Effect="{StaticResource CardShadow}"
+                                            Opacity="0"
+                                            RenderTransformOrigin="0.5,0.5"
+                                            SnapsToDevicePixels="True">
+                                        <Border.RenderTransform>
+                                            <SkewTransform AngleX="-12"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+
+                                    <!-- Hover sheen. The "shiny" pass: a narrow
+                                         diagonal band that sweeps across the
+                                         tile once per hover.
+
+                                         Painted as the FILL of a rounded, skewed
+                                         border rather than as a moving stripe
+                                         element, so the band is clipped by the
+                                         tile's own rounded rhombus — it cannot
+                                         spill past the lean or the corners, and
+                                         it needs no clip of its own. At rest all
+                                         three stops sit off the left edge, so the
+                                         tile is untouched until the sweep runs;
+                                         the sweep is one-shot and stops (not
+                                         holds), leaving the band off-screen again
+                                         after it passes. -->
+                                    <Border x:Name="ShineTile"
+                                            Width="56" Height="56"
+                                            Canvas.Left="0" Canvas.Top="0"
+                                            CornerRadius="{StaticResource RadiusRow}"
+                                            IsHitTestVisible="False"
+                                            RenderTransformOrigin="0.5,0.5"
+                                            SnapsToDevicePixels="True">
+                                        <Border.RenderTransform>
+                                            <SkewTransform AngleX="-12"/>
+                                        </Border.RenderTransform>
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#00FFFFFF" Offset="-0.44"/>
+                                                <GradientStop Color="#7AFFFFFF" Offset="-0.22"/>
+                                                <GradientStop Color="#00FFFFFF" Offset="0"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+
+                                    <!-- Animated rim. A stroke-only rhombus laid
+                                         over the fills, carrying a narrow bright
+                                         band; on hover the band's gradient axis
+                                         rotates around the tile, so a light
+                                         appears to travel the edge. Grows with the
+                                         pill so the open row keeps the same rim. -->
+                                    <Border x:Name="RimTile"
+                                            Width="56" Height="56"
+                                            Canvas.Left="0" Canvas.Top="0"
+                                            CornerRadius="{StaticResource RadiusRow}"
+                                            Background="Transparent"
+                                            BorderThickness="1.5"
+                                            RenderTransformOrigin="0.5,0.5"
+                                            SnapsToDevicePixels="True"
+                                            Style="{StaticResource NavStrokeRotate}">
+                                        <Border.BorderBrush>
+                                            <LinearGradientBrush StartPoint="1,0.5" EndPoint="0,0.5">
+                                                <GradientStop Color="#00FFFFFF" Offset="0"/>
+                                                <GradientStop Color="#00FFFFFF" Offset="0.42"/>
+                                                <GradientStop Color="#D9FFFFFF" Offset="0.5"/>
+                                                <GradientStop Color="#00FFFFFF" Offset="0.58"/>
+                                                <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.BorderBrush>
+                                        <Border.RenderTransform>
+                                            <SkewTransform AngleX="-12"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Canvas>
+
+                                <!-- Stretched, not centred: the content is a
+                                     Canvas, which reports zero size but lets
+                                     its child keep its natural width. That is
+                                     what lets the label lay out past the icon
+                                     instead of being squeezed to nothing. -->
+                                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="Stretch"
+                                                  VerticalAlignment="Stretch"/>
+                            </Grid>
+
+                            <ControlTemplate.Triggers>
+                                <!-- Zig-zag: rows flagged Mirror lean the other
+                                     way. Each tile's whole RenderTransform is
+                                     swapped to a +12 skew (the default is -12).
+                                     The SelTile keeps the same {Skew,Scale} shape
+                                     so the spring storyboard below still finds
+                                     child [1]. -->
+                                <Trigger Property="local:NavMotion.Mirror" Value="True">
+                                    <Setter TargetName="RestTile" Property="RenderTransform">
+                                        <Setter.Value>
+                                            <SkewTransform AngleX="12"/>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Setter TargetName="HoverTile" Property="RenderTransform">
+                                        <Setter.Value>
+                                            <SkewTransform AngleX="12"/>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Setter TargetName="RimTile" Property="RenderTransform">
+                                        <Setter.Value>
+                                            <SkewTransform AngleX="12"/>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Setter TargetName="ShineTile" Property="RenderTransform">
+                                        <Setter.Value>
+                                            <SkewTransform AngleX="12"/>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Setter TargetName="SelTile" Property="RenderTransform">
+                                        <Setter.Value>
+                                            <TransformGroup>
+                                                <SkewTransform AngleX="12"/>
+                                                <ScaleTransform/>
+                                            </TransformGroup>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+
+                                <!-- Row grows. "Hover OR keyboard focus" is pushed
+                                     onto the NavMotion.IsExpanded flag by the Style
+                                     (a template trigger cannot see either), so one
+                                     trigger here can widen the row and lay its name
+                                     out beside the icon. Width, not scale, so the
+                                     corners and the glyph keep their exact size as
+                                     the row overhangs the rail. -->
+                                <Trigger Property="local:NavMotion.IsExpanded" Value="True">
+                                    <Setter TargetName="HoverTile" Property="Opacity" Value="1"/>
+                                    <Trigger.EnterActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="HoverTile"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="1" Duration="0:0:0.15"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="HoverTile"
+                                                                 Storyboard.TargetProperty="Width"
+                                                                 To="240" Duration="0:0:0.22"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="SelTile"
+                                                                 Storyboard.TargetProperty="Width"
+                                                                 To="240" Duration="0:0:0.22"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="RimTile"
+                                                                 Storyboard.TargetProperty="Width"
+                                                                 To="240" Duration="0:0:0.22"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="ShineTile"
+                                                                 Storyboard.TargetProperty="Width"
+                                                                 To="240" Duration="0:0:0.22"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                        <!-- The sheen sweep. All three stops
+                                             travel together (a fixed-width band
+                                             sliding along the gradient axis), so
+                                             the glint crosses the opened pill
+                                             once and then parks off-edge. Stops
+                                             rather than holds: with nothing kept
+                                             after the pass, an idle row renders
+                                             exactly as if the sheen were absent. -->
+                                        <BeginStoryboard>
+                                            <Storyboard FillBehavior="Stop">
+                                                <DoubleAnimation Storyboard.TargetName="ShineTile"
+                                                                 Storyboard.TargetProperty="(Border.Background).(LinearGradientBrush.GradientStops)[0].(GradientStop.Offset)"
+                                                                 From="-0.44" To="1.44" Duration="0:0:0.75"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="ShineTile"
+                                                                 Storyboard.TargetProperty="(Border.Background).(LinearGradientBrush.GradientStops)[1].(GradientStop.Offset)"
+                                                                 From="-0.22" To="1.66" Duration="0:0:0.75"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="ShineTile"
+                                                                 Storyboard.TargetProperty="(Border.Background).(LinearGradientBrush.GradientStops)[2].(GradientStop.Offset)"
+                                                                 From="0" To="1.88" Duration="0:0:0.75"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </Trigger.EnterActions>
+                                    <Trigger.ExitActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="HoverTile"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0" Duration="0:0:0.18"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="HoverTile"
+                                                                 Storyboard.TargetProperty="Width"
+                                                                 To="56" Duration="0:0:0.22"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="SelTile"
+                                                                 Storyboard.TargetProperty="Width"
+                                                                 To="56" Duration="0:0:0.22"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="RimTile"
+                                                                 Storyboard.TargetProperty="Width"
+                                                                 To="56" Duration="0:0:0.22"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="ShineTile"
+                                                                 Storyboard.TargetProperty="Width"
+                                                                 To="56" Duration="0:0:0.22"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </Trigger.ExitActions>
+                                </Trigger>
+
+                                <!-- Press: the whole row dips and springs back -->
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Trigger.EnterActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="RootScale"
+                                                                 Storyboard.TargetProperty="ScaleX"
+                                                                 To="0.97" Duration="0:0:0.09"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="RootScale"
+                                                                 Storyboard.TargetProperty="ScaleY"
+                                                                 To="0.97" Duration="0:0:0.09"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </Trigger.EnterActions>
+                                    <Trigger.ExitActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="RootScale"
+                                                                 Storyboard.TargetProperty="ScaleX"
+                                                                 To="1" Duration="0:0:0.26"
+                                                                 EasingFunction="{StaticResource EaseSpring}"/>
+                                                <DoubleAnimation Storyboard.TargetName="RootScale"
+                                                                 Storyboard.TargetProperty="ScaleY"
+                                                                 To="1" Duration="0:0:0.26"
+                                                                 EasingFunction="{StaticResource EaseSpring}"/>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </Trigger.ExitActions>
+                                </Trigger>
+
+                                <!-- Selected: fade + spring the pill in, fade it
+                                     out when the selection moves away. Setter
+                                     pins the resting value so the row the app
+                                     opens on is correct even though its enter
+                                     action does not replay at load. -->
+                                <Trigger Property="local:NavMotion.IsActive" Value="True">
+                                    <Setter TargetName="SelTile" Property="Opacity" Value="1"/>
+                                    <Trigger.EnterActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="SelTile"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 From="0" To="1" Duration="0:0:0.24"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                                <DoubleAnimation Storyboard.TargetName="SelTile"
+                                                                 Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleX)"
+                                                                 From="0.9" To="1" Duration="0:0:0.30"
+                                                                 EasingFunction="{StaticResource EaseSpring}"/>
+                                                <DoubleAnimation Storyboard.TargetName="SelTile"
+                                                                 Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleY)"
+                                                                 From="0.9" To="1" Duration="0:0:0.30"
+                                                                 EasingFunction="{StaticResource EaseSpring}"/>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </Trigger.EnterActions>
+                                    <Trigger.ExitActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="SelTile"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0" Duration="0:0:0.18"
+                                                                 EasingFunction="{StaticResource EaseOut}"/>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </Trigger.ExitActions>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <!-- Pointer or keyboard both count as "expanded"; because
+                         setters compose, holding either makes the row stay open
+                         and only losing both closes it. The ink on the glass is
+                         handled by the NavIcon / NavLabel styles, which read the
+                         same flags. -->
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="local:NavMotion.IsExpanded" Value="True"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter Property="local:NavMotion.IsExpanded" Value="True"/>
+                    </Trigger>
+                    <DataTrigger Value="True">
+                        <DataTrigger.Binding>
+                            <MultiBinding Converter="{StaticResource StrEq}">
+                                <Binding Path="DataContext.CurrentPage"
+                                         RelativeSource="{RelativeSource Self}"/>
+                                <Binding Path="Tag"
+                                         RelativeSource="{RelativeSource Self}"/>
+                            </MultiBinding>
+                        </DataTrigger.Binding>
+                        <Setter Property="local:NavMotion.IsActive" Value="True"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- Flat glyph (Segoe MDL2 Assets ships with Windows).
+
+                 Ink is near-white in EVERY state, not the row's tint. Tinting
+                 the glyph with the slab's own gradient is what made the icons
+                 sink into the tile: same hue, same ramp, so the mark dissolved
+                 into the fill. The tile already carries the feature's colour,
+                 so the glyph does not need to repeat it. -->
+            <Style x:Key="NavIcon" TargetType="TextBlock">
+                <Setter Property="FontFamily"      Value="Segoe MDL2 Assets"/>
+                <Setter Property="FontSize"        Value="26"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Foreground"      Value="{DynamicResource TextPrimaryBrush}"/>
+            </Style>
+
+            <!-- Nav name. The rail is far too thin to hold the label at rest,
+                 so the row instead grows to fit it (see NavMotion.IsExpanded):
+                 the name lays out at its natural width beside the icon and is
+                 revealed by the row's own pill, so it carries no fill of its
+                 own. IsHitTestVisible=False so the transparent name never
+                 steals clicks meant for the row behind it.
+
+                 Set in the game face, upper-weighted and tracked slightly wide,
+                 so the label reads as a HUD read-out rather than prose.
+
+                 Entrance is three motions at once, which is what makes it read
+                 as the name sliding out of the icon rather than just blinking
+                 on: it fades in, slides out from under the icon (X -12 -> 0),
+                 and springs up from 92% scale. Origin is pinned to the left
+                 edge so the scale grows away from the icon, not around the
+                 name's centre. -->
+            <Style x:Key="NavLabel" TargetType="Border">
+                <Setter Property="Background"      Value="Transparent"/>
+                <Setter Property="Padding"         Value="8,0"/>
+                <Setter Property="Margin"          Value="14,0,0,0"/>
+                <Setter Property="HorizontalAlignment" Value="Left"/>
+                <Setter Property="VerticalAlignment"   Value="Center"/>
+                <Setter Property="IsHitTestVisible"    Value="False"/>
+                <Setter Property="Opacity"         Value="0"/>
+                <Setter Property="RenderTransformOrigin" Value="0,0.5"/>
+                <Setter Property="RenderTransform">
+                    <Setter.Value>
+                        <TransformGroup>
+                            <TranslateTransform X="-12"/>
+                            <ScaleTransform ScaleX="0.92" ScaleY="0.92"/>
+                        </TransformGroup>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="TextElement.FontFamily" Value="{StaticResource GameFont}"/>
+                <Setter Property="TextElement.FontSize"   Value="14"/>
+                <Setter Property="TextElement.FontWeight" Value="SemiBold"/>
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                <Style.Triggers>
+                    <DataTrigger Value="True">
+                        <DataTrigger.Binding>
+                            <Binding Path="(local:NavMotion.IsExpanded)"
+                                     RelativeSource="{RelativeSource AncestorType=Button}"/>
+                        </DataTrigger.Binding>
+                        <DataTrigger.EnterActions>
+                            <BeginStoryboard>
+                                <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                     To="1" Duration="0:0:0.18"
+                                                     EasingFunction="{StaticResource EaseOut}"/>
+                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(TranslateTransform.X)"
+                                                     To="0" Duration="0:0:0.30"
+                                                     EasingFunction="{StaticResource EaseSpring}"/>
+                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleX)"
+                                                     To="1" Duration="0:0:0.30"
+                                                     EasingFunction="{StaticResource EaseSpring}"/>
+                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleY)"
+                                                     To="1" Duration="0:0:0.30"
+                                                     EasingFunction="{StaticResource EaseSpring}"/>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </DataTrigger.EnterActions>
+                        <DataTrigger.ExitActions>
+                            <BeginStoryboard>
+                                <Storyboard>
+                                    <!-- Snaps back faster than it came in: leaving
+                                         should always feel lighter than arriving. -->
+                                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                     To="0" Duration="0:0:0.12"
+                                                     EasingFunction="{StaticResource EaseOut}"/>
+                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(TranslateTransform.X)"
+                                                     To="-12" Duration="0:0:0.12"
+                                                     EasingFunction="{StaticResource EaseOut}"/>
+                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleX)"
+                                                     To="0.92" Duration="0:0:0.12"
+                                                     EasingFunction="{StaticResource EaseOut}"/>
+                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleY)"
+                                                     To="0.92" Duration="0:0:0.12"
+                                                     EasingFunction="{StaticResource EaseOut}"/>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </DataTrigger.ExitActions>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Window.DataContext>
+        <vm:MainViewModel/>
+    </Window.DataContext>
+
+    <!-- Root grid: transparent 12px ring, then the GUI, then the corner art.
+         The ring is what lets each ~26 DIP corner stroke straddle the window's
+         outer edge (half outside the GUI, half inside) — a window cannot paint
+         beyond its own bounds, so the GUI is inset instead. -->
+    <Grid>
+        <!-- The visible GUI: title bar + nav rail + page area. This layer
+             carries the app's opaque backdrop, because the Window itself is
+             now Background="Transparent" so only the 12px ring around this
+             grid shows through. -->
+        <Grid x:Name="WindowShell" Margin="12"
+              Background="{DynamicResource BackgroundBrush}"
+              ClipToBounds="True">
+        <!-- Rounded silhouette for the visible GUI. The Window is
+             Background="Transparent" (layered), so once the shell clips its
+             corners the 12px ring shows through as rounded transparency.
+             Radius matches the app's window-corner token (14 DIP). -->
+        <Grid.Clip>
+            <MultiBinding Converter="{StaticResource ShellClip}"
+                          ConverterParameter="14">
+                <Binding Path="ActualWidth"  RelativeSource="{RelativeSource Self}"/>
+                <Binding Path="ActualHeight" RelativeSource="{RelativeSource Self}"/>
+            </MultiBinding>
+        </Grid.Clip>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="46"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ── Backdrop: near-black base + HUD lattice + two colour blooms ──
+             WPF has no per-widget backdrop blur, so everything here is static
+             and rasterised once. Panels sit on top as dark slabs and pick the
+             blooms up through their translucent fills, which is what stops the
+             black from reading as flat. -->
+        <Grid Grid.RowSpan="2"
+              IsHitTestVisible="False"
+              ClipToBounds="True"
+              Panel.ZIndex="-1">
+            <!-- Broad diagonal wash: graded steel rather than flat black, so the
+                 grid and the blooms have something to sit on. -->
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="{DynamicResource AuroraStartColor}" Offset="0"/>
+                        <GradientStop Color="{DynamicResource AuroraMidColor}"   Offset="0.52"/>
+                        <GradientStop Color="{DynamicResource AuroraEndColor}"   Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <!-- HUD lattice: one tiled 1px grid, drawn once as a tile, so there
+                 is no per-frame cost while scrolling. -->
+            <Rectangle>
+                <Rectangle.Fill>
+                    <DrawingBrush TileMode="Tile"
+                                  Viewport="0,0,48,48"
+                                  ViewportUnits="Absolute">
+                        <DrawingBrush.Drawing>
+                            <GeometryDrawing Brush="Transparent">
+                                <GeometryDrawing.Pen>
+                                    <Pen Thickness="1" Brush="{DynamicResource GridLineBrush}"/>
+                                </GeometryDrawing.Pen>
+                                <GeometryDrawing.Geometry>
+                                    <GeometryGroup>
+                                        <LineGeometry StartPoint="0,0" EndPoint="0,48"/>
+                                        <LineGeometry StartPoint="0,0" EndPoint="48,0"/>
+                                    </GeometryGroup>
+                                </GeometryDrawing.Geometry>
+                            </GeometryDrawing>
+                        </DrawingBrush.Drawing>
+                    </DrawingBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <!-- accent-blue bloom, upper-left (spills under the rail) -->
+            <Ellipse Width="1100" Height="1100"
+                     HorizontalAlignment="Left" VerticalAlignment="Top"
+                     Margin="-560,-600,0,0">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="{DynamicResource OrbBlueColor}" Offset="0"/>
+                        <GradientStop Color="#00FF9E2C" Offset="1"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+
+            <!-- violet bloom, lower-right, behind the content -->
+            <Ellipse Width="1000" Height="1000"
+                     HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                     Margin="0,0,-460,-520">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="{DynamicResource OrbPurpleColor}" Offset="0"/>
+                        <GradientStop Color="#008B5CF6" Offset="1"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+        </Grid>
+
+        <!-- ── Title bar ────────────────────────────────────────────────── -->
+        <Grid Grid.Row="0" Background="Transparent">
+            <!-- Feathered hairline: fades to nothing at both ends so the title
+                 bar melts into the content instead of drawing a hard edge. -->
+            <Border VerticalAlignment="Bottom" Height="1">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="Transparent"                        Offset="0"/>
+                        <GradientStop Color="{DynamicResource SeparatorColor}"   Offset="0.5"/>
+                        <GradientStop Color="Transparent"                        Offset="1"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <!-- ── Update notice ────────────────────────────────────────────
+                 Collapsed until the startup check finds a newer release. It
+                 lives in the empty left stretch of the caption, so it never
+                 covers a page, and it leaves on its own when dismissed. -->
+            <Border x:Name="UpdatePill"
+                    HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Margin="16,0,0,0"
+                    Height="30" Padding="11,0,7,0"
+                    Visibility="Collapsed"
+                    CornerRadius="9"
+                    Background="{DynamicResource AccentFillBrush}"
+                    BorderBrush="{DynamicResource AccentBorderBrush}"
+                    BorderThickness="1"
+                    WindowChrome.IsHitTestVisibleInChrome="True">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="7" Height="7" Margin="0,0,9,0"
+                             VerticalAlignment="Center"
+                             Fill="{DynamicResource AccentBrush}"/>
+                    <TextBlock x:Name="UpdateText" Text="Update available"
+                               FontSize="12" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <Button x:Name="UpdateNowButton"
+                            Style="{StaticResource UpdateActionButton}"
+                            Click="OnUpdateNowClick"
+                            Margin="11,0,0,0"
+                            Content="Update now"/>
+                    <Button x:Name="UpdateDismiss"
+                            Style="{StaticResource UpdateDismissButton}"
+                            Click="OnUpdateDismissClick"
+                            Margin="6,0,0,0"
+                            ToolTip="Dismiss"
+                            Content="&#xE8BB;"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Window controls (must be hit-testable inside the caption) -->
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center">
+                <Button Style="{StaticResource TitleBarButton}"
+                        WindowChrome.IsHitTestVisibleInChrome="True"
+                        Click="OnMinimiseClick"
+                        ToolTip="Minimize"
+                        Content="&#xE921;"/>
+                <Button Style="{StaticResource TitleBarCloseButton}"
+                        WindowChrome.IsHitTestVisibleInChrome="True"
+                        Click="OnCloseClick"
+                        ToolTip="Close"
+                        Content="&#xE8BB;"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ── Shell layout ─────────────────────────────────────────────── -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="100"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ── Brand watermark ─────────────────────────────────────────
+                 One centred logo mark sits behind the whole shell (all tabs)
+                 so every page shares the same backdrop. Source art was keyed
+                 from its black background to alpha, so only the amber mark
+                 paints. Clipped to the body so it never bleeds into the title
+                 bar; Uniform scales it to fill the body at its aspect ratio. -->
+            <Grid Grid.ColumnSpan="2"
+                  ClipToBounds="True"
+                  IsHitTestVisible="False">
+                <Image Stretch="Uniform"
+                       Margin="48"
+                       Opacity="0.10"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       Source="Assets/Images/Logo.png"/>
+            </Grid>
+
+            <!-- ── Sidebar: a detached column of standalone rhombus buttons ──
+                 There is no shared rail behind the rows: each row paints its
+                 own skewed slab, so the nav reads as separate floating buttons
+                 rather than one bar. The column itself is transparent. -->
+            <Grid Grid.Column="0"
+                  Panel.ZIndex="50"
+                  Margin="30,14,0,14">
+                <DockPanel>
+
+                    <!-- Brand mark: the looping logo clip, sitting above the
+                         nav stack now that the title bar carries no wordmark. -->
+                    <controls:LogoLoop x:Name="TitleMark"
+                                       DockPanel.Dock="Top"
+                                       Width="58" Height="58"
+                                       FrameCount="63" Columns="8" Fps="30"
+                                       HorizontalAlignment="Left"
+                                       Margin="16,4,0,0"
+                                       Source="Assets/Video/loader-mark-sheet.png">
+                        <!-- Layout-neutral nudge: the clip frames the mark off
+                             centre, so a transform centres it on the rail. -->
+                        <controls:LogoLoop.RenderTransform>
+                            <TranslateTransform X="2"/>
+                        </controls:LogoLoop.RenderTransform>
+                    </controls:LogoLoop>
+
+                    <!-- Breathing room so the nav stack starts well below the
+                         brand mark. Kept tight: the nav stack plus the pinned
+                         Settings row must still fit inside the rail, otherwise
+                         the Settings button is the row that gets clipped. -->
+                    <Border DockPanel.Dock="Top" Height="10"/>
+
+                    <!-- Nav items -->
+                    <StackPanel DockPanel.Dock="Top" Margin="12,0">
+                        <Button Style="{StaticResource NavItem}" Tag="Dashboard"
+                                local:NavMotion.Tint="{StaticResource NavTintDashboard}"
+                                Command="{Binding NavigateCommand}" CommandParameter="Dashboard">
+                            <Canvas>
+                                <StackPanel Orientation="Horizontal" Height="56">
+                                    <TextBlock Text="&#xE80F;" Style="{StaticResource NavIcon}"/>
+                                    <Border Style="{StaticResource NavLabel}">
+                                        <TextBlock Text="Dashboard"/>
+                                    </Border>
+                                </StackPanel>
+                            </Canvas>
+                        </Button>
+
+                        <Button Style="{StaticResource NavItem}" Tag="Gaming"
+                                local:NavMotion.Mirror="True"
+                                local:NavMotion.Tint="{StaticResource NavTintGaming}"
+                                Command="{Binding NavigateCommand}" CommandParameter="Gaming">
+                            <Canvas>
+                                <StackPanel Orientation="Horizontal" Height="56">
+                                    <TextBlock Text="&#xE7FC;" Style="{StaticResource NavIcon}"/>
+                                    <Border Style="{StaticResource NavLabel}">
+                                        <TextBlock Text="Game Space"/>
+                                    </Border>
+                                </StackPanel>
+                            </Canvas>
+                        </Button>
+
+                        <Button Style="{StaticResource NavItem}" Tag="Optimizer"
+                                local:NavMotion.Tint="{StaticResource NavTintOptimizer}"
+                                Command="{Binding NavigateCommand}" CommandParameter="Optimizer">
+                            <Canvas>
+                                <StackPanel Orientation="Horizontal" Height="56">
+                                    <TextBlock Text="&#xE945;" Style="{StaticResource NavIcon}"/>
+                                    <Border Style="{StaticResource NavLabel}">
+                                        <TextBlock Text="Optimizer"/>
+                                    </Border>
+                                </StackPanel>
+                            </Canvas>
+                        </Button>
+
+                        <Button Style="{StaticResource NavItem}" Tag="Compressor"
+                                local:NavMotion.Mirror="True"
+                                local:NavMotion.Tint="{StaticResource NavTintCompressor}"
+                                Command="{Binding NavigateCommand}" CommandParameter="Compressor">
+                            <Canvas>
+                                <StackPanel Orientation="Horizontal" Height="56">
+                                    <TextBlock Text="&#xE7B8;" Style="{StaticResource NavIcon}"/>
+                                    <Border Style="{StaticResource NavLabel}">
+                                        <TextBlock Text="Compressor"/>
+                                    </Border>
+                                </StackPanel>
+                            </Canvas>
+                        </Button>
+
+                        <Button Style="{StaticResource NavItem}" Tag="Cleaner"
+                                local:NavMotion.Tint="{StaticResource NavTintCleaner}"
+                                Command="{Binding NavigateCommand}" CommandParameter="Cleaner">
+                            <Canvas>
+                                <StackPanel Orientation="Horizontal" Height="56">
+                                    <TextBlock Text="&#xE9F3;" Style="{StaticResource NavIcon}"/>
+                                    <Border Style="{StaticResource NavLabel}">
+                                        <TextBlock Text="Cleaner"/>
+                                    </Border>
+                                </StackPanel>
+                            </Canvas>
+                        </Button>
+
+                        <Button Style="{StaticResource NavItem}" Tag="SoftwareManager"
+                                local:NavMotion.Mirror="True"
+                                local:NavMotion.Tint="{StaticResource NavTintSoftwareManager}"
+                                Command="{Binding NavigateCommand}" CommandParameter="SoftwareManager">
+                            <Canvas>
+                                <StackPanel Orientation="Horizontal" Height="56">
+                                    <TextBlock Text="&#xE8F1;" Style="{StaticResource NavIcon}"/>
+                                    <Border Style="{StaticResource NavLabel}">
+                                        <TextBlock Text="Software Manager"/>
+                                    </Border>
+                                </StackPanel>
+                            </Canvas>
+                        </Button>
+
+                        <Button Style="{StaticResource NavItem}" Tag="SafetyCenter"
+                                local:NavMotion.Tint="{StaticResource NavTintSafetyCenter}"
+                                Command="{Binding NavigateCommand}" CommandParameter="SafetyCenter">
+                            <Canvas>
+                                <StackPanel Orientation="Horizontal" Height="56">
+                                    <TextBlock Text="&#xEA18;" Style="{StaticResource NavIcon}"/>
+                                    <Border Style="{StaticResource NavLabel}">
+                                        <TextBlock Text="Safety Center"/>
+                                    </Border>
+                                </StackPanel>
+                            </Canvas>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Settings pinned to bottom -->
+                    <StackPanel DockPanel.Dock="Bottom" Margin="12,0,12,8">
+                        <Border Height="1" Margin="8,0,8,10"
+                                Background="{DynamicResource SeparatorBrush}"/>
+                        <Button Style="{StaticResource NavItem}" Tag="Settings"
+                                local:NavMotion.Mirror="True"
+                                local:NavMotion.Tint="{StaticResource NavTintSettings}"
+                                Command="{Binding NavigateCommand}" CommandParameter="Settings">
+                            <Canvas>
+                                <StackPanel Orientation="Horizontal" Height="56">
+                                    <TextBlock Text="&#xE9E9;" Style="{StaticResource NavIcon}"/>
+                                    <Border Style="{StaticResource NavLabel}">
+                                        <TextBlock Text="Settings"/>
+                                    </Border>
+                                </StackPanel>
+                            </Canvas>
+                        </Button>
+                    </StackPanel>
+
+                    <Grid/>
+                </DockPanel>
+            </Grid>
+
+            <!-- ── Page host ───────────────────────────────────────────────
+                 Pages are cached instances (see code-behind), not Frame
+                 navigations, so a page is built once and kept alive: a scan
+                 that is running keeps running while the user switches tabs,
+                 and re-visiting a page needs no re-layout. Exactly one page
+                 is present normally; a second appears only during the
+                 push transition. ClipToBounds keeps the sliding page from
+                 painting over the sidebar. -->
+            <Grid Grid.Column="1"
+                  x:Name="PageHost"
+                  ClipToBounds="True"/>
+        </Grid>
+        </Grid>
+
+        <!-- ── Corner frame ────────────────────────────────────────────────
+             Siblings of WindowShell, so the two alpha-keyed strokes align to
+             the WINDOW edge while the GUI stops 12px short inside them. The
+             measured stroke is ~26 DIP thick (solid core), with a soft glow
+             out to ~44 DIP. IsHitTestVisible=False keeps caption dragging and
+             the minimise / close buttons working underneath. -->
+        <Image x:Name="CornerTopLeft"
+               Panel.ZIndex="100"
+               Source="/Assets/Images/tyxov_corner_topleft_thick.png"
+               Width="536" Height="516" Stretch="Fill"
+               HorizontalAlignment="Left" VerticalAlignment="Top"
+               IsHitTestVisible="False"
+               RenderOptions.BitmapScalingMode="HighQuality"/>
+        <Image x:Name="CornerBottomRight"
+               Panel.ZIndex="100"
+               Source="/Assets/Images/tyxov_corner_bottomright_thick.png"
+               Width="436" Height="356" Stretch="Fill"
+               HorizontalAlignment="Right" VerticalAlignment="Bottom"
+               IsHitTestVisible="False"
+               RenderOptions.BitmapScalingMode="HighQuality"/>
+    </Grid>
+</Window>

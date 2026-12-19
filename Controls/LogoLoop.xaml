@@ -1,0 +1,16 @@
+<UserControl x:Class="TyxovTools.Controls.LogoLoop"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="False">
+
+    <!-- One cell of the sprite-sheet at a time. The brush's Viewbox — not the
+         Image — is what moves, so a frame change is a rectangle assignment
+         rather than a decode. -->
+    <Rectangle x:Name="View" Stretch="Fill">
+        <Rectangle.Fill>
+            <ImageBrush x:Name="Sheet"
+                        Stretch="Fill"
+                        ViewboxUnits="RelativeToBoundingBox"/>
+        </Rectangle.Fill>
+    </Rectangle>
+</UserControl>

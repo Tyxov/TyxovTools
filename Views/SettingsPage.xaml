@@ -1,0 +1,554 @@
+﻿<Page x:Class="TyxovTools.Views.SettingsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:vm="clr-namespace:TyxovTools.ViewModels"
+      Background="Transparent">
+
+    <Page.Resources>
+        <ResourceDictionary>
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+
+            <!-- Card with the Game Space feather: the glass slab dissolves on
+                 both left and right edges instead of ending on a hard line.
+                 Padding is opened to 72 on each side so no control or label
+                 ever lands in the fade zone — the comboboxes/toggles and the
+                 section headings stay fully crisp while the slab behind them
+                 dissolves. Flat between 0.05 and 0.95, gone at both ends. -->
+            <Style x:Key="FeatherCard" TargetType="Border" BasedOn="{StaticResource Card}">
+                <Setter Property="Padding" Value="72,18,72,18"/>
+                <Setter Property="OpacityMask">
+                    <Setter.Value>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#00FFFFFF" Offset="0"/>
+                            <GradientStop Color="#FFFFFFFF" Offset="0.05"/>
+                            <GradientStop Color="#FFFFFFFF" Offset="0.95"/>
+                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Page.Resources>
+
+    <Page.DataContext>
+        <vm:SettingsViewModel/>
+    </Page.DataContext>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>  <!-- Header -->
+            <RowDefinition Height="*"/>     <!-- Content -->
+            <RowDefinition Height="Auto"/>  <!-- Status bar -->
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="28,24,28,0" Orientation="Horizontal">
+            <TextBlock Text="&#xE9E9;" Style="{StaticResource PageHeaderGlyph}"
+                       Foreground="{StaticResource IconTileGray}"/>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Settings"
+                           Style="{StaticResource TextHeading1}"/>
+                <TextBlock Style="{StaticResource TextBody}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,3,0,0"
+                           Text="Preferences for how Tyxov Tools behaves, and the local data it keeps. Nothing here changes Windows."/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Content -->
+        <ScrollViewer Grid.Row="1"
+                      VirtualizingPanel.IsVirtualizing="False"
+                      CanContentScroll="False">
+            <ScrollViewer.OpacityMask>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Offset="0"      Color="Transparent"/>
+                    <GradientStop Offset="0.06"   Color="Black"/>
+                </LinearGradientBrush>
+            </ScrollViewer.OpacityMask>
+            <StackPanel Margin="28,16,28,64">
+
+                <!-- Error banner -->
+                <Border Margin="0,0,0,16"
+                        Padding="12,10"
+                        CornerRadius="10"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource DangerBrush}"
+                        Background="{DynamicResource DangerFillBrush}"
+                        Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE783;"
+                                   FontFamily="Segoe MDL2 Assets"
+                                   FontSize="14"
+                                   Foreground="{DynamicResource DangerBrush}"
+                                   VerticalAlignment="Top"
+                                   Margin="0,1,10,0"/>
+                        <TextBlock Style="{StaticResource TextCaption}"
+                                   Foreground="{DynamicResource DangerBrush}"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding ErrorMessage}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Preferences -->
+                <Border Style="{StaticResource FeatherCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Text="&#xE713;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="Preferences" Style="{StaticResource TextHeading3}"/>
+                        </StackPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="14"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="14"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Start page -->
+                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Page to open at launch" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,3,0,0"
+                                           Text="Takes effect the next time you open Tyxov Tools."/>
+                            </StackPanel>
+                            <ComboBox Grid.Row="0" Grid.Column="1"
+                                      Style="{StaticResource IOSComboBox}"
+                                      MinWidth="200"
+                                      VerticalAlignment="Center"
+                                      ItemsSource="{Binding StartPages}"
+                                      DisplayMemberPath="Label"
+                                      SelectedItem="{Binding StartPage, Mode=TwoWay}"/>
+
+                            <!-- Theme -->
+                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Appearance" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,3,0,0"
+                                           Text="Switches the whole app between a light and dark palette straight away."/>
+                            </StackPanel>
+                            <ComboBox Grid.Row="2" Grid.Column="1"
+                                      Style="{StaticResource IOSComboBox}"
+                                      MinWidth="200"
+                                      VerticalAlignment="Center"
+                                      ItemsSource="{Binding Themes}"
+                                      DisplayMemberPath="Label"
+                                      SelectedItem="{Binding Theme, Mode=TwoWay}"/>
+
+                            <!-- Auto scan -->
+                            <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Scan modules automatically when they open" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,3,0,0"
+                                           Text="Master switch. Each module also has its own toggle below — both must be on for a module to scan on open."/>
+                            </StackPanel>
+                            <CheckBox Grid.Row="4" Grid.Column="1"
+                                      Style="{StaticResource IOSSwitch}"
+                                      VerticalAlignment="Center"
+                                      Content="Enabled"
+                                      IsChecked="{Binding AutoScanOnOpen, Mode=TwoWay}"/>
+                        </Grid>
+
+                    </StackPanel>
+                </Border>
+
+                <!-- ═══════════════════════════════════════════════════════════
+                     Per-tab settings — one card for each module, Dashboard
+                     through Safety Center.
+                ════════════════════════════════════════════════════════════ -->
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,4">
+                    <TextBlock Text="&#xE713;" Style="{StaticResource SectionIcon}"/>
+                    <TextBlock Text="Per-tab settings"
+                               Style="{StaticResource TextHeading3}"/>
+                </StackPanel>
+                <TextBlock Style="{StaticResource TextCaption}"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,14"
+                           Text="Options for each module, from Dashboard to Safety Center. Press Save changes at the bottom to keep them."/>
+
+                <!-- Dashboard -->
+                <Border Style="{StaticResource FeatherCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Text="&#xE80F;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="Dashboard" Style="{StaticResource TextHeading3}"/>
+                        </StackPanel>
+
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Show the live CPU chart" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Starts with the CPU chart switched on. You can still toggle it on the Dashboard."/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource IOSSwitch}" VerticalAlignment="Center"
+                                      Content="Enabled"
+                                      IsChecked="{Binding DashboardShowCpuChart, Mode=TwoWay}"/>
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Show the live RAM chart" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Starts with the RAM chart switched on. You can still toggle it on the Dashboard."/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource IOSSwitch}" VerticalAlignment="Center"
+                                      Content="Enabled"
+                                      IsChecked="{Binding DashboardShowRamChart, Mode=TwoWay}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- System Optimizer -->
+                <Border Style="{StaticResource FeatherCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Text="&#xE945;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="System Optimizer" Style="{StaticResource TextHeading3}"/>
+                        </StackPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="List startup items when the tab opens" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Reads the startup list on open. Turn off to list it only when you press Refresh."/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource IOSSwitch}" VerticalAlignment="Center"
+                                      Content="Enabled"
+                                      IsChecked="{Binding OptimizerScanOnOpen, Mode=TwoWay}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Compressor -->
+                <Border Style="{StaticResource FeatherCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Text="&#xE7B8;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="Storage Compressor" Style="{StaticResource TextHeading3}"/>
+                        </StackPanel>
+
+                        <!-- Default algorithm -->
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Default algorithm" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Pre-selected when the Compressor opens. You can still change it there."/>
+                            </StackPanel>
+                            <ComboBox Grid.Column="1"
+                                      Style="{StaticResource IOSComboBox}"
+                                      MinWidth="200"
+                                      VerticalAlignment="Center"
+                                      ItemsSource="{Binding CompressorAlgorithms}"
+                                      DisplayMemberPath="Label"
+                                      SelectedItem="{Binding CompressorAlgorithm, Mode=TwoWay}"/>
+                        </Grid>
+
+                        <!-- Recompress by default -->
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Recompress already-compressed files by default" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Starts with the recompress option ticked. Slower, but applies the chosen algorithm to files that are already compressed."/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource IOSSwitch}" VerticalAlignment="Center"
+                                      Content="Enabled"
+                                      IsChecked="{Binding CompressorRecompressByDefault, Mode=TwoWay}"/>
+                        </Grid>
+
+                        <!-- Maximum compression threads -->
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Maximum compression threads" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="How many compact.exe runs may work at once. Automatic picks a value from your processor count."/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Slider Style="{StaticResource IOSSlider}"
+                                        Width="200"
+                                        Minimum="0"
+                                        Maximum="{Binding MaxCompressorThreads}"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        Value="{Binding CompressorMaxThreads, Mode=TwoWay}"/>
+                                <TextBlock Text="{Binding CompressorThreadsText}"
+                                           Style="{StaticResource TextBody}"
+                                           MinWidth="84"
+                                           TextAlignment="Right"
+                                           VerticalAlignment="Center"
+                                           Margin="12,0,0,0"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Bypass low disk space protection -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Bypass low disk space protection" Style="{StaticResource TextBody}"/>
+                                    <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                               Foreground="{DynamicResource DangerBrush}"
+                                               VerticalAlignment="Center" Margin="6,0,3,0"/>
+                                    <TextBlock Text="Caution" Foreground="{DynamicResource DangerBrush}"
+                                               Style="{StaticResource TextBody}"/>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Skips the free-space check before a compression or decompression. Only turn this on if you are sure the drive has room."/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource IOSSwitch}" VerticalAlignment="Center"
+                                      Content="Enabled"
+                                      IsChecked="{Binding CompressorBypassLowDiskGuard, Mode=TwoWay}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- System Cleaner -->
+                <Border Style="{StaticResource FeatherCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Text="&#xE9F3;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="System Cleaner" Style="{StaticResource TextHeading3}"/>
+                        </StackPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Look for reclaimable files when the tab opens" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Scans the cache and temp categories on open. Nothing is deleted until you ask."/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource IOSSwitch}" VerticalAlignment="Center"
+                                      Content="Enabled"
+                                      IsChecked="{Binding CleanerScanOnOpen, Mode=TwoWay}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Software Manager -->
+                <Border Style="{StaticResource FeatherCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Text="&#xE8F1;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="Software Manager" Style="{StaticResource TextHeading3}"/>
+                        </StackPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="List installed software when the tab opens" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Reads the installed-program list on open. Turn off to list it only when you press Refresh."/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource IOSSwitch}" VerticalAlignment="Center"
+                                      Content="Enabled"
+                                      IsChecked="{Binding SoftwareManagerScanOnOpen, Mode=TwoWay}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Safety Center -->
+                <Border Style="{StaticResource FeatherCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Text="&#xEA18;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="Safety Center" Style="{StaticResource TextHeading3}"/>
+                        </StackPanel>
+
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Read the operation history when the tab opens" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Loads the recorded changes on open. Turn off to load it only when you press Refresh."/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource IOSSwitch}" VerticalAlignment="Center"
+                                      Content="Enabled"
+                                      IsChecked="{Binding SafetyCenterScanOnOpen, Mode=TwoWay}"/>
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Operation history to show" Style="{StaticResource TextBody}"/>
+                                <TextBlock Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                           Text="Maximum number of entries per module listed in the Safety Center."/>
+                            </StackPanel>
+                            <ComboBox Grid.Column="1"
+                                      Style="{StaticResource IOSComboBox}"
+                                      MinWidth="200"
+                                      VerticalAlignment="Center"
+                                      ItemsSource="{Binding HistoryLimits}"
+                                      SelectedItem="{Binding HistoryLimit, Mode=TwoWay}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Local data -->
+                <Border Style="{StaticResource FeatherCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Text="&#xE8B7;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="Local data" Style="{StaticResource TextHeading3}"/>
+                        </StackPanel>
+
+                        <TextBlock Text="Data folder" Style="{StaticResource TextCaption}"/>
+                        <TextBox Style="{StaticResource IOSTextBox}"
+                                 Text="{Binding DataDirectory, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 FontSize="12"
+                                 Margin="0,4,0,0"/>
+
+                        <TextBlock Text="Settings file" Style="{StaticResource TextCaption}" Margin="0,12,0,0"/>
+                        <TextBox Style="{StaticResource IOSTextBox}"
+                                 Text="{Binding SettingsFilePath, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 FontSize="12"
+                                 Margin="0,4,0,0"/>
+
+                        <TextBlock Style="{StaticResource TextCaption}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,12,0,0"
+                                   Text="Clearing the logs empties the Safety Center history. The startup backup is kept, so anything you disabled can still be re-enabled."/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <Button Style="{StaticResource SecondaryButton}"
+                                    MinWidth="150"
+                                    Command="{Binding OpenFolderCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8B7;" Style="{StaticResource ButtonIcon}"/>
+                                    <TextBlock Text="Open data folder"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="8,0,0,0"
+                                    Style="{StaticResource DestructiveButton}"
+                                    MinWidth="180"
+                                    Command="{Binding ClearLogsCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE894;" Style="{StaticResource ButtonIcon}"/>
+                                    <TextBlock Text="Clear operation logs"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- About -->
+                <Border Style="{StaticResource FeatherCard}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <TextBlock Text="&#xE946;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="About" Style="{StaticResource TextHeading3}"/>
+                        </StackPanel>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Application" Style="{StaticResource TextCaption}"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding AppName}" Style="{StaticResource TextBody}"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Version" Style="{StaticResource TextCaption}" Margin="0,8,0,0"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Version}" Style="{StaticResource TextBody}" Margin="0,8,0,0"/>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Runtime" Style="{StaticResource TextCaption}" Margin="0,8,0,0"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Runtime}" Style="{StaticResource TextBody}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Status bar / action bar -->
+        <Border Grid.Row="2"
+                Margin="28,0,28,20"
+                Padding="12,9"
+                CornerRadius="10"
+                Background="{DynamicResource SurfaceElevatedBrush}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Style="{StaticResource TextCaption}"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"
+                           Margin="0,0,16,0"
+                           Text="{Binding StatusMessage}"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource SecondaryButton}"
+                            MinWidth="150"
+                            Command="{Binding ResetCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72C;" Style="{StaticResource ButtonIcon}"/>
+                            <TextBlock Text="Reset to defaults"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Margin="8,0,0,0"
+                            Style="{StaticResource PrimaryButton}"
+                            MinWidth="130"
+                            Command="{Binding SaveCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74E;" Style="{StaticResource ButtonIcon}"/>
+                            <TextBlock Text="{Binding SaveButtonText}"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

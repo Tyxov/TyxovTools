@@ -1,0 +1,337 @@
+﻿<Page x:Class="TyxovTools.Views.OptimizerPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:vm="clr-namespace:TyxovTools.ViewModels"
+      xmlns:views="clr-namespace:TyxovTools.Views"
+      xmlns:behaviors="clr-namespace:TyxovTools.Behaviors"
+      xmlns:controls="clr-namespace:TyxovTools.Controls"
+      Background="Transparent">
+
+    <Page.Resources>
+        <ResourceDictionary>
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+            <views:InverseBoolToVisConverter x:Key="InvBoolToVis"/>
+        </ResourceDictionary>
+    </Page.Resources>
+
+    <Page.DataContext>
+        <vm:OptimizerViewModel/>
+    </Page.DataContext>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="28,24,28,0" Orientation="Horizontal">
+            <TextBlock Text="&#xE945;" Style="{StaticResource PageHeaderGlyph}"
+                       Foreground="{StaticResource IconTileOrange}"/>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="System Optimizer"
+                           Style="{StaticResource TextHeading1}"
+                           Margin="0,0,0,4"/>
+                <TextBlock Style="{StaticResource TextBody}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           Text="Manage the programs Windows launches at sign-in. Discovery is read-only; every change is confirmed first, backed up, logged, and can be undone here."/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Body: the item list owns the scrolling -->
+        <Grid Grid.Row="1" Margin="28,16,28,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Not-elevated notice -->
+            <Border Grid.Row="0"
+                    Margin="0,0,0,14"
+                    Padding="14,11"
+                    CornerRadius="10"
+                    Background="{DynamicResource WarningFillBrush}"
+                    Visibility="{Binding IsElevated, Converter={StaticResource InvBoolToVis}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                               VerticalAlignment="Top" Margin="0,1,10,0"
+                               Foreground="{DynamicResource WarningBrush}"/>
+                    <TextBlock Style="{StaticResource TextCaption}"
+                               Foreground="{DynamicResource WarningBrush}"
+                               TextWrapping="Wrap"
+                               Text="Running as a standard user. Items that apply to all users cannot be changed without administrator rights; you can still enable or disable your own startup items."/>
+                </StackPanel>
+            </Border>
+
+            <!-- Summary / controls -->
+            <controls:HudBorder Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,14">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock Text="&#xE945;" Style="{StaticResource SectionIcon}"/>
+                            <TextBlock Text="Startup items"
+                                       Style="{StaticResource TextHeading3}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Summary}"
+                                   Style="{StaticResource TextBody}"
+                                   TextWrapping="Wrap"/>
+                        <Border Style="{StaticResource Chip}"
+                                HorizontalAlignment="Left"
+                                Margin="0,10,0,0"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Padding="0,2">
+                            <TextBlock Text="{Binding ElevationText}"
+                                       Style="{StaticResource TextCaption}"/>
+                        </Border>
+                    </StackPanel>
+
+                    <Button Grid.Column="1"
+                            Style="{StaticResource SecondaryButton}"
+                            VerticalAlignment="Top"
+                            MinWidth="110"
+                            Command="{Binding RefreshCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72C;" Style="{StaticResource ButtonIcon}"/>
+                            <TextBlock Text="Refresh"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </controls:HudBorder>
+
+            <!-- Items / empty state -->
+            <Grid Grid.Row="2">
+                <!-- Items -->
+                <controls:HudBorder Style="{StaticResource Card}"
+                        Padding="0"
+                        Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Column headers -->
+                        <Grid Grid.Row="0" Margin="16,16,16,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="1.6*"/>
+                                <ColumnDefinition Width="200"/>
+                                <ColumnDefinition Width="90"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Name" Style="{StaticResource TextCaption}"/>
+                            <TextBlock Grid.Column="1" Text="Command" Style="{StaticResource TextCaption}"/>
+                            <TextBlock Grid.Column="2" Text="Source" Style="{StaticResource TextCaption}"/>
+                            <TextBlock Grid.Column="3" Text="Status" Style="{StaticResource TextCaption}"/>
+                        </Grid>
+
+                        <ListBox Grid.Row="1"
+                                 ItemsSource="{Binding StartupItems}"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Margin="8,4,8,8"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 VirtualizingPanel.ScrollUnit="Pixel">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Padding" Value="0"/>
+                                    <Setter Property="Margin" Value="0,1"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <!-- Rounded-on-every-corner highlight. -->
+                                                <Border x:Name="Bd"
+                                                        Background="Transparent"
+                                                        CornerRadius="{StaticResource RadiusRow}"
+                                                        Padding="8,6">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowHoverBrush}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentFillBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid Margin="0,3,0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="1.6*"/>
+                                                <ColumnDefinition Width="200"/>
+                                                <ColumnDefinition Width="90"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- Name -->
+                                            <Border Grid.Column="0"
+                                                    Margin="0,0,10,0"
+                                                    VerticalAlignment="Center"
+                                                    ClipToBounds="True">
+                                                <TextBlock Text="{Binding Name}"
+                                                           Style="{StaticResource TextBody}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"
+                                                           behaviors:Marquee.IsEnabled="True"/>
+                                            </Border>
+
+                                            <!-- Command -->
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding Command}"
+                                                       Style="{StaticResource TextCaption}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,10,0"
+                                                       ToolTip="{Binding Command}"/>
+
+                                            <!-- Source -->
+                                            <Grid Grid.Column="2"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,10,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Source}"
+                                                           Style="{StaticResource TextCaption}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"
+                                                           ToolTip="{Binding Source}"/>
+                                                <Border Grid.Column="1"
+                                                        Style="{StaticResource Chip}"
+                                                        Margin="6,0,0,0"
+                                                        Background="Transparent"
+                                                        BorderThickness="0"
+                                                        Padding="0"
+                                                        Visibility="{Binding RequiresAdmin, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="admin"
+                                                               Style="{StaticResource TextFootnote}"/>
+                                                </Border>
+                                            </Grid>
+
+                                            <!-- Status -->
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding StatusDisplay}"
+                                                       VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource TextCaption}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Enabled}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource AccentGreenBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+
+                                            <!-- Action -->
+                                            <Button Grid.Column="4"
+                                                    Padding="14,6"
+                                                    VerticalAlignment="Center"
+                                                    Visibility="{Binding Enabled, Converter={StaticResource InvBoolToVis}}"
+                                                    Style="{StaticResource PrimaryButton}"
+                                                    Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    CommandParameter="{Binding}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE73E;" Style="{StaticResource ButtonIcon}"/>
+                                                    <TextBlock Text="Enable"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="4"
+                                                    Padding="14,6"
+                                                    VerticalAlignment="Center"
+                                                    Visibility="{Binding Enabled, Converter={StaticResource BoolToVis}}"
+                                                    Style="{StaticResource DestructiveButton}"
+                                                    Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    CommandParameter="{Binding}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE711;" Style="{StaticResource ButtonIcon}"/>
+                                                    <TextBlock Text="Disable"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBlock Grid.Row="2"
+                                   Style="{StaticResource TextFootnote}"
+                                   TextWrapping="Wrap"
+                                   Margin="16,10,16,14"
+                                   Text="Changes are written to the startup log and kept in a backup file so each item can be re-enabled later."/>
+                    </Grid>
+                </controls:HudBorder>
+
+                <!-- Empty state -->
+                <controls:HudBorder Style="{StaticResource Card}"
+                        VerticalAlignment="Top"
+                        Visibility="{Binding HasItems, Converter={StaticResource InvBoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="&#xE9CE;" Style="{StaticResource StateIcon}"/>
+                        <TextBlock Text="No startup items were found."
+                                   Style="{StaticResource TextBody}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </controls:HudBorder>
+            </Grid>
+
+            <!-- Error banner -->
+            <Border Grid.Row="3"
+                    Margin="0,14,0,0"
+                    Padding="14,11"
+                    CornerRadius="10"
+                    Background="{DynamicResource DangerFillBrush}"
+                    Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE783;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                               VerticalAlignment="Top" Margin="0,0,10,0"
+                               Foreground="{DynamicResource DangerBrush}"/>
+                    <TextBlock Text="{Binding ErrorMessage}"
+                               Style="{StaticResource TextBody}"
+                               Foreground="{DynamicResource DangerBrush}"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Status bar -->
+        <Border Grid.Row="2"
+                Margin="28,0,28,18"
+                Padding="12,8"
+                CornerRadius="10"
+                Background="{DynamicResource SurfaceElevatedBrush}">
+            <TextBlock Text="{Binding StatusMessage}"
+                       Style="{StaticResource TextCaption}"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding StatusMessage}"/>
+        </Border>
+    </Grid>
+</Page>

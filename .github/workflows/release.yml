@@ -1,0 +1,52 @@
+# Builds the installer and publishes it as a GitHub Release.
+#
+# Push a tag to cut a version:
+#     git tag v1.0.1
+#     git push origin v1.0.1
+#
+# The version Windows shows comes from <Version> in TyxovTools.csproj, so bump
+# that in the same commit as the tag. The workflow then runs the tests, builds
+# the self-contained exe, wraps it in the Inno Setup wizard, and attaches
+# dist\TyxovTools-Setup-<version>.exe to the release.
+#
+# install.ps1 reads the newest release, so it picks this up with no changes.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  setup:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # package.ps1 looks for ISCC.exe in the usual install locations, which is
+      # where Chocolatey drops it on a runner.
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Test
+        run: dotnet test TyxovTools.Tests/TyxovTools.Tests.csproj -c Release
+
+      - name: Package
+        shell: pwsh
+        run: ./installer/package.ps1
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
+          generate_release_notes: true
+          fail_on_unmatched_files: true

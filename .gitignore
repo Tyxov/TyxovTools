@@ -1,0 +1,40 @@
+# ── Build output ──────────────────────────────────────────────────────────
+bin/
+obj/
+dist/
+*.user
+*.suo
+*_wpftmp.csproj
+
+# ── Logs / scratch ────────────────────────────────────────────────────────
+build.log
+test.log
+*.log
+startup-error.log
+
+# ── Screenshots / temp scratch dirs ───────────────────────────────────────
+# Stray screenshots are noise, but the shipping art must stay: the XAML and the
+# csproj pull Assets\**\*.png in by pack URI, so a clone without them will not
+# build. The negation below re-admits everything under Assets.
+.screenshots/
+*.png
+!Assets/**/*.png
+tmp*/
+tmpcompact*/
+
+# ── Kept local: notes, working files and the raw art sources ──────────────
+# The loader sheets under Assets\Video are already baked to sprites, so the
+# source clip is build-irrelevant and heavy. Drop this block if you would
+# rather publish the notes.
+.trae/
+skills/
+Read and Activate Skill Document.md
+continuee.md
+improvements.md
+DashboardPage.standalone.xaml.txt
+loader logo.mp4
+
+# ── VS / Rider / VS Code ──────────────────────────────────────────────────
+.vs/
+.idea/
+.vscode/

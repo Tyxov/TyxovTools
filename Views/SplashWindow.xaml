@@ -1,0 +1,50 @@
+<Window x:Class="TyxovTools.Views.SplashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:TyxovTools.Controls"
+        Title="Tyxov Tools"
+        Width="520" Height="340"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="{StaticResource UIFont}"
+        Background="Transparent">
+
+    <!-- Transparent window: the clip's black background is already keyed to
+         alpha in the sprite-sheet and the window has no surface of its own, so
+         only the glow (and the wordmark under it) appears, floating free of any
+         panel — the same way the title-bar mark sits on nothing. The text
+         carries a soft shadow so it stays legible over whatever it lands on. -->
+    <Grid>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <!-- One sprite-sheet frame at a time, black already keyed out.
+                 The source clip frames the logo left of centre, so a render
+                 transform (layout-neutral) nudges it back onto the window's
+                 vertical axis — the caption below stays centred. -->
+            <controls:LogoLoop x:Name="Loader"
+                               Width="380" Height="214"
+                               FrameCount="63" Columns="8" Fps="30"
+                               Source="Assets/Video/loader-sheet.png">
+                <controls:LogoLoop.RenderTransform>
+                    <TranslateTransform X="12"/>
+                </controls:LogoLoop.RenderTransform>
+            </controls:LogoLoop>
+
+            <TextBlock Text="Tyxov Tools"
+                       FontFamily="{StaticResource UIFontDisplay}"
+                       FontSize="22"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       HorizontalAlignment="Center"
+                       Margin="0,-22,0,0"/>
+
+            <TextBlock Text="Preparing your toolkit…"
+                       FontSize="12"
+                       Foreground="{DynamicResource TextDimBrush}"
+                       HorizontalAlignment="Center"
+                       Margin="0,8,0,0"/>
+        </StackPanel>
+    </Grid>
+</Window>
