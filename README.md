@@ -27,6 +27,11 @@ Prefer to click through it yourself? Grab the wizard from the
 [latest release](https://github.com/Tyxov/TyxovTools/releases/latest) —
 `TyxovTools-Setup-*.exe`.
 
+> **"Windows protected your PC" is expected.** The build is unsigned, so
+> SmartScreen flags it as an unknown publisher on first run. Click **More info →
+> Run anyway**. The warning is about the missing code-signing certificate, not
+> about anything found in the app — every unsigned installer shows it.
+
 ### Requirements
 
 - Windows 10 1809+ or Windows 11
@@ -140,5 +145,4 @@ TyxovTools.Tests/          xUnit suite
 
 ## License
 
-Add one before you publish — [MIT](https://choosealicense.com/licenses/mit/) is
-the usual pick for a project like this.
+[MIT](LICENSE) © 2026 Tyxov
