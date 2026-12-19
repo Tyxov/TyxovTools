@@ -40,48 +40,49 @@ Write-Host ""
 Write-Host "  Tyxov Tools installer" -ForegroundColor Magenta
 Write-Host ""
 
-$api = "https://api.github.com/repos/$Repo/releases/latest"
+$latest = "https://github.com/$Repo/releases/latest"
 Write-Step "Looking up the newest release of $Repo ..."
 
+# Deliberately not api.github.com. Unauthenticated REST calls are capped at 60
+# per hour per IP, and anyone behind a shared or carrier-grade NAT can arrive to
+# find that budget already spent — which reads as a broken installer. The
+# /releases/latest page just redirects to the newest tag, and the
+# expanded_assets fragment lists what it carries, so the lookup needs no API.
+$tag = $null
+$href = $null
+
 try {
-    # GitHub rejects requests with no User-Agent, so send one.
-    $headers = @{
-        'User-Agent' = 'TyxovTools-Installer'
-        'Accept'     = 'application/vnd.github+json'
-    }
-    $release = Invoke-RestMethod -Uri $api -Headers $headers -UseBasicParsing
+    $page = Invoke-WebRequest -Uri $latest -UseBasicParsing
+    $tag  = ($page.BaseResponse.ResponseUri.AbsolutePath -split '/')[-1]
+
+    $assets = (Invoke-WebRequest -Uri "https://github.com/$Repo/releases/expanded_assets/$tag" -UseBasicParsing).Content
+    $href = [regex]::Matches($assets, '/releases/download/[^"]+?\.exe') |
+        ForEach-Object { $_.Value } |
+        Sort-Object { if ($_ -like '*Setup*') { 0 } else { 1 } } |
+        Select-Object -First 1
 }
 catch {
-    Write-Host "  Could not read the release list from GitHub." -ForegroundColor Red
-    Write-Host "  $($_.Exception.Message)" -ForegroundColor Red
+    $tag  = $null
+    $href = $null
+}
+
+if (-not $tag -or -not $href) {
+    Write-Host "  Could not reach GitHub for the newest release." -ForegroundColor Red
     Write-Host ""
     Write-Host "  Grab the setup by hand instead:" -ForegroundColor Yellow
-    Write-Host "  https://github.com/$Repo/releases/latest" -ForegroundColor Yellow
-    exit 1
+    Write-Host "  $latest" -ForegroundColor Yellow
+    throw "Tyxov Tools: install stopped."
 }
 
-$tag = $release.tag_name
-if (-not $tag) { $tag = $release.name }
+$name  = Split-Path $href -Leaf
+$setup = Join-Path $env:TEMP $name
+Write-Step "Downloading $tag ..."
 
-$asset = @($release.assets) |
-    Where-Object { $_.name -like '*.exe' } |
-    Sort-Object { if ($_.name -like '*Setup*') { 0 } else { 1 } } |
-    Select-Object -First 1
-
-if (-not $asset) {
-    Write-Host "  Release $tag has no .exe attached yet." -ForegroundColor Red
-    Write-Host "  https://github.com/$Repo/releases/latest" -ForegroundColor Yellow
-    exit 1
-}
-
-$setup = Join-Path $env:TEMP $asset.name
-Write-Step "Downloading $tag ($([Math]::Round($asset.size / 1MB, 1)) MB) ..."
-
-Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $setup -UseBasicParsing
+Invoke-WebRequest -Uri "https://github.com$href" -OutFile $setup -UseBasicParsing
 
 if (-not (Test-Path -LiteralPath $setup)) {
     Write-Host "  The download did not complete." -ForegroundColor Red
-    exit 1
+    throw "Tyxov Tools: install stopped."
 }
 
 Write-Ok "Saved to $setup"
@@ -89,13 +90,17 @@ Write-Step "Installing (no admin needed) ..."
 
 # /SILENT keeps a progress bar on screen but skips every page. The wizard is
 # per-user, so nothing here asks for elevation.
+#
+# Nothing below uses 'exit': the documented way to run this file is
+# "irm ... | iex", and inside that pipeline an exit tears down the caller's
+# entire PowerShell session, which the user sees as the window vanishing.
 $setupArgs = @('/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS')
 $proc = Start-Process -FilePath $setup -ArgumentList $setupArgs -Wait -PassThru
 
 if ($proc.ExitCode -ne 0) {
     Write-Host "  The wizard reported code $($proc.ExitCode)." -ForegroundColor Red
     Write-Host "  Run it yourself to see why: $setup" -ForegroundColor Yellow
-    exit $proc.ExitCode
+    throw "Tyxov Tools: install stopped."
 }
 
 Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue
@@ -104,7 +109,7 @@ $app = Join-Path $env:LOCALAPPDATA 'Programs\Tyxov Tools\TyxovTools.exe'
 if (-not (Test-Path -LiteralPath $app)) {
     Write-Warn2 "Installed, but the app was not found at $app."
     Write-Warn2 "Launch it from the Start Menu instead."
-    exit 0
+    return
 }
 
 Write-Ok "Tyxov Tools $tag is installed."
