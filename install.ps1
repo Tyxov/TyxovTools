@@ -49,24 +49,28 @@ Write-Step "Looking up the newest release of $Repo ..."
 # /releases/latest page just redirects to the newest tag, and the
 # expanded_assets fragment lists what it carries, so the lookup needs no API.
 $tag = $null
-$href = $null
+$name = $null
 
 try {
     $page = Invoke-WebRequest -Uri $latest -UseBasicParsing
     $tag  = ($page.BaseResponse.ResponseUri.AbsolutePath -split '/')[-1]
 
+    # The links on that fragment are root-relative, so only the file name is
+    # taken from them and the URL is rebuilt against $Repo. Matching the whole
+    # path instead would bake this repo's owner into the link and quietly break
+    # the -Repo switch.
     $assets = (Invoke-WebRequest -Uri "https://github.com/$Repo/releases/expanded_assets/$tag" -UseBasicParsing).Content
-    $href = [regex]::Matches($assets, '/releases/download/[^"]+?\.exe') |
-        ForEach-Object { $_.Value } |
+    $name = [regex]::Matches($assets, '/releases/download/[^"]+?\.exe') |
+        ForEach-Object { Split-Path $_.Value -Leaf } |
         Sort-Object { if ($_ -like '*Setup*') { 0 } else { 1 } } |
         Select-Object -First 1
 }
 catch {
     $tag  = $null
-    $href = $null
+    $name = $null
 }
 
-if (-not $tag -or -not $href) {
+if (-not $tag -or -not $name) {
     Write-Host "  Could not reach GitHub for the newest release." -ForegroundColor Red
     Write-Host ""
     Write-Host "  Grab the setup by hand instead:" -ForegroundColor Yellow
@@ -74,11 +78,11 @@ if (-not $tag -or -not $href) {
     throw "Tyxov Tools: install stopped."
 }
 
-$name  = Split-Path $href -Leaf
+$url   = "https://github.com/$Repo/releases/download/$tag/$name"
 $setup = Join-Path $env:TEMP $name
 Write-Step "Downloading $tag ..."
 
-Invoke-WebRequest -Uri "https://github.com$href" -OutFile $setup -UseBasicParsing
+Invoke-WebRequest -Uri $url -OutFile $setup -UseBasicParsing
 
 if (-not (Test-Path -LiteralPath $setup)) {
     Write-Host "  The download did not complete." -ForegroundColor Red
