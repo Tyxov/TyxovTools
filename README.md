@@ -7,6 +7,8 @@
 An all-in-one Windows toolbox for gamers — system tuning, cleaning, software
 management, a game HUD with a live voice changer, and a music island.
 
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-TyxovTools--Setup.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Tyxov/TyxovTools/releases/latest)
+
 </div>
 
 ---
