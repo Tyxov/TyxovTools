@@ -13,13 +13,18 @@ namespace TyxovTools.Services;
 ///   - <see cref="Clean"/> only ever touches the predefined category roots, never
 ///     the root folders themselves, never the registry, and never Windows
 ///     components. Junctions and symbolic links are never followed.
-///   - Files that are locked or in use are skipped and reported, never forced.
+///   - Locked files are released through <see cref="LockedFileService"/> when a
+///     clean is asked to force them: the Restart Manager names the holder, a
+///     holder that is safe to close is closed, and anything that still will not
+///     budge is queued for removal at the next restart. Only the categories
+///     below — temporary files, caches and the Recycle Bin — are ever forced, and
+///     a clean that was not asked to force them still skips and reports instead.
 ///   - Categories marked <see cref="CleanCategory.RequiresAdmin"/> refuse to run
 ///     unless the process is elevated.
 ///   - Every clean is appended to a log.
 ///
-/// The Recycle Bin is emptied through the Windows Shell API, not by deleting
-/// files by hand.
+/// The Recycle Bin is emptied through the Windows Shell API first, and only then
+/// mopped up file by file for whatever the Shell left behind.
 /// </summary>
 public class SystemCleanerService
 {
@@ -92,7 +97,7 @@ public class SystemCleanerService
 
         new CleanCategory(WindowsTempId,
             "Windows temporary files",
-            "Files in the Windows\\Temp folder. Some are in use by the system and will be skipped.",
+            "Files in the Windows\\Temp folder. Some are held by the system itself and are removed during the next restart.",
             RequiresAdmin: true),
 
         new CleanCategory(UpdateCacheId,
@@ -117,7 +122,13 @@ public class SystemCleanerService
     // Clean
     // ═════════════════════════════════════════════════════════════════════════
 
-    public CleanOutcome Clean(CleanCategory category)
+    /// <param name="category">Which predefined category to clean.</param>
+    /// <param name="force">
+    /// When true, files that another process is holding are released and removed
+    /// instead of being skipped. When false the previous behaviour stands: locked
+    /// items are left alone and reported.
+    /// </param>
+    public CleanOutcome Clean(CleanCategory category, bool force = false)
     {
         if (!CanClean(category))
         {
@@ -126,15 +137,25 @@ public class SystemCleanerService
             return new CleanOutcome(category, 0, 0, 0, Succeeded: false, Error: refused);
         }
 
+        var trace = new List<string>();
+
         try
         {
             var outcome = category.Id == RecycleBinId
-                ? EmptyRecycleBin(category)
-                : CleanRoots(category, ResolveRoots(category.Id), ResolveFilter(category.Id));
+                ? EmptyRecycleBin(category, force, trace.Add)
+                : CleanRoots(category, ResolveRoots(category.Id), ResolveFilter(category.Id), force, trace.Add);
 
             Log(category, outcome.Succeeded ? "CLEANED" : "FAILED",
                 $"{outcome.FilesDeleted} file(s), {outcome.BytesFreed} bytes, {outcome.Skipped} skipped" +
+                (outcome.LockedReleased > 0 ? $", {outcome.LockedReleased} lock(s) released" : string.Empty) +
+                (outcome.ScheduledForReboot > 0 ? $", {outcome.ScheduledForReboot} queued for the next restart" : string.Empty) +
                 (outcome.Error is null ? string.Empty : $" | {outcome.Error}"));
+
+            // One line per lock that needed work, so the log explains what was
+            // interrupted rather than only how many files went.
+            foreach (string line in trace)
+                Log(category, "LOCK", line);
+
             return outcome;
         }
         catch (Exception ex)
@@ -171,10 +192,11 @@ public class SystemCleanerService
     }
 
     internal static CleanOutcome CleanRoots(
-        CleanCategory category, IReadOnlyList<string> roots, Func<string, bool>? filter = null)
+        CleanCategory category, IReadOnlyList<string> roots, Func<string, bool>? filter = null,
+        bool force = false, Action<string>? trace = null)
     {
         long freed = 0;
-        int  deleted = 0, skipped = 0;
+        int  deleted = 0, skipped = 0, released = 0, queued = 0;
 
         foreach (string root in roots)
         {
@@ -185,13 +207,37 @@ public class SystemCleanerService
                 long size = 0;
                 try { size = new FileInfo(file).Length; } catch { /* size unknown */ }
 
-                try
+                if (!force)
                 {
-                    File.Delete(file);
-                    freed  += size;
-                    deleted++;
+                    // Conservative path: a file another process holds is left
+                    // where it is and counted as skipped.
+                    if (LockedFileService.TryPlainDelete(file)) { freed += size; deleted++; }
+                    else                                       { skipped++; }
+                    continue;
                 }
-                catch { skipped++; }   // locked / in use: leave it alone
+
+                var result = LockedFileService.Delete(file, trace);
+
+                switch (result.Status)
+                {
+                    case DeleteStatus.Deleted:
+                        freed += size; deleted++;
+                        break;
+
+                    case DeleteStatus.ReleasedThenDeleted:
+                        freed += size; deleted++; released++;
+                        break;
+
+                    case DeleteStatus.ScheduledForReboot:
+                        // Still on disk until the machine restarts, so it is not
+                        // counted as freed space — only as work that was queued.
+                        queued++;
+                        break;
+
+                    default:
+                        skipped++;
+                        break;
+                }
             }
         }
 
@@ -199,10 +245,13 @@ public class SystemCleanerService
         // Skipped files (locked / in use) surface as a partial failure instead
         // of the previous always-true result that hid leftover files.
         string? error = skipped > 0
-            ? $"{skipped} item(s) skipped — in use or locked"
+            ? (force
+                ? $"{skipped} item(s) could not be removed even after their locks were released"
+                : $"{skipped} item(s) skipped — in use or locked")
             : null;
 
-        return new CleanOutcome(category, freed, deleted, skipped, Succeeded: skipped == 0, Error: error);
+        return new CleanOutcome(category, freed, deleted, skipped, Succeeded: skipped == 0, Error: error,
+            LockedReleased: released, ScheduledForReboot: queued);
     }
 
     /// <summary>Enumerates files under a root, never descending into junctions or symlinks.</summary>
@@ -252,14 +301,36 @@ public class SystemCleanerService
     // Recycle Bin (Windows Shell API)
     // ═════════════════════════════════════════════════════════════════════════
 
-    private CleanOutcome EmptyRecycleBin(CleanCategory category)
+    private CleanOutcome EmptyRecycleBin(CleanCategory category, bool force, Action<string>? trace)
     {
-        var scan = ScanRoots(category, RecycleBinRoots());
-        int hr   = SHEmptyRecycleBin(IntPtr.Zero, null, SherbFlags);
-        bool ok  = hr == 0;
+        var roots = RecycleBinRoots();
+        var scan  = ScanRoots(category, roots);
 
-        return new CleanOutcome(category, scan.Bytes, scan.FileCount, scan.Skipped, ok,
-            ok ? null : $"The Recycle Bin could not be emptied (0x{hr:X8}).");
+        int  hr      = SHEmptyRecycleBin(IntPtr.Zero, null, SherbFlags);
+        bool shellOk = hr == 0;
+
+        // The Shell empties the bin, but it does not insist: a file whose owner
+        // still has it open is left where it is. Whatever survives the Shell call
+        // is mopped up one file at a time, so the category really does end empty
+        // instead of reporting the leftovers as unreachable.
+        var mop = CleanRoots(category, roots, null, force, trace);
+
+        string? error = !shellOk
+            ? $"The Recycle Bin could not be emptied through the Shell (0x{hr:X8})." +
+              (mop.Error is null ? string.Empty : $" {mop.Error}")
+            : mop.Error;
+
+        return new CleanOutcome(
+            category,
+            // scan runs before the Shell call, so its totals already include the
+            // leftovers the mop-up went on to remove.
+            shellOk ? scan.Bytes : mop.BytesFreed,
+            shellOk ? scan.FileCount : mop.FilesDeleted,
+            mop.Skipped,
+            Succeeded: shellOk && mop.Skipped == 0,
+            Error: error,
+            LockedReleased: mop.LockedReleased,
+            ScheduledForReboot: mop.ScheduledForReboot);
     }
 
     private static IReadOnlyList<string> RecycleBinRoots()

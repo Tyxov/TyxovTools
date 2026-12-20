@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using TyxovTools.Services;
 
 namespace TyxovTools.Views;
 
@@ -21,6 +22,38 @@ public partial class DashboardPage : Page
     {
         if (Window.GetWindow(this) is { } owner)
             SystemInfoWindow.Open(owner);
+    }
+
+    /// <summary>
+    /// Restarts Windows, which is the only thing that puts the uptime figure back
+    /// to zero — it counts time since the last boot, so nothing short of a boot
+    /// resets it.
+    ///
+    /// Confirmed first, because this closes every open program and unsaved work
+    /// goes with it. The confirmation defaults to No.
+    /// </summary>
+    private void OnRestartClick(object sender, RoutedEventArgs e)
+    {
+        var confirmed = MessageBox.Show(
+            Window.GetWindow(this),
+            "Restart this PC?\n\n" +
+            "Every open program will close, including this one, and Windows will " +
+            "shut down and start again. Anything unsaved will be lost.\n\n" +
+            "Uptime returns to zero once the machine is back up.",
+            "Restart this PC?",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+
+        if (confirmed != MessageBoxResult.Yes) return;
+
+        if (SystemPowerService.TryRestart(out string error)) return;
+
+        // Windows will not restart on request. Say why rather than appearing to
+        // do nothing — the caller still has a session, so it can be told.
+        MessageBox.Show(
+            Window.GetWindow(this),
+            $"{error}\n\nYou can restart from the Start menu instead.",
+            "Could not restart",
+            MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 }
 

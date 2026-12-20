@@ -100,6 +100,20 @@
                             <TextBlock Text="{Binding ElevationText}"
                                        Style="{StaticResource TextCaption}"/>
                         </Border>
+
+                        <!-- Locked-file policy. On by default: temp files, caches
+                             and Recycle Bin items are exactly the files a
+                             background process tends to be sitting on, so
+                             skipping them is what leaves a clean incomplete. -->
+                        <CheckBox Style="{StaticResource IOSCheckBox}"
+                                  HorizontalAlignment="Left"
+                                  Margin="0,10,0,0"
+                                  IsChecked="{Binding ForceLocked, Mode=TwoWay}"
+                                  ToolTip="A file that is in use has whatever holds it closed, then is removed. Anything that still will not budge is deleted during the next restart.">
+                            <TextBlock Text="Remove locked files (closes the program holding them)"
+                                       Style="{StaticResource TextCaption}"
+                                       TextWrapping="Wrap"/>
+                        </CheckBox>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
@@ -159,6 +173,26 @@
                                    TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
+
+                <!-- Locked-file report: shown only after a clean that actually
+                     had to close something, or queue something for the restart. -->
+                <Border Padding="14,11"
+                        CornerRadius="10"
+                        Margin="0,10,0,0"
+                        Background="{DynamicResource SurfaceElevatedBrush}"
+                        Visibility="{Binding HasLockedNotice, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE946;"
+                                   FontFamily="Segoe MDL2 Assets"
+                                   FontSize="14"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   VerticalAlignment="Top"
+                                   Margin="0,1,10,0"/>
+                        <TextBlock Text="{Binding LockedNotice}"
+                                   Style="{StaticResource TextBody}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <!-- Categories: the only scroll region on this page -->
@@ -178,7 +212,7 @@
                         </StackPanel>
                         <TextBlock Style="{StaticResource TextCaption}"
                                    TextWrapping="Wrap"
-                                   Text="Only the listed cache and temporary locations are ever touched. Locked files are skipped. Every clean is written to the cleaner log."/>
+                                   Text="Only the listed cache and temporary locations are ever touched. Files another program is using are released and removed; anything that cannot be released is deleted during the next restart. Every clean is written to the cleaner log."/>
                     </StackPanel>
 
                     <ListBox Grid.Row="1"

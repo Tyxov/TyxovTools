@@ -57,6 +57,37 @@ public class CleanerViewModel : BaseViewModel
         private set => SetField(ref _summary, value);
     }
 
+    /// <summary>
+    /// Whether a clean should release and remove files that other processes are
+    /// holding, instead of skipping them. On by default: temporary files, caches
+    /// and Recycle Bin items are routinely left behind by a background process,
+    /// and leaving them there is the failure this option exists to fix.
+    /// </summary>
+    private bool _forceLocked = true;
+    public bool ForceLocked
+    {
+        get => _forceLocked;
+        set => SetField(ref _forceLocked, value);
+    }
+
+    /// <summary>
+    /// Empty until a clean actually had to force something. When it is not, the
+    /// UI shows it, so "additional processing happened" is visible rather than
+    /// only written to the log.
+    /// </summary>
+    private string _lockedNotice = string.Empty;
+    public string LockedNotice
+    {
+        get => _lockedNotice;
+        private set
+        {
+            if (SetField(ref _lockedNotice, value))
+                OnPropertyChanged(nameof(HasLockedNotice));
+        }
+    }
+
+    public bool HasLockedNotice => LockedNotice.Length > 0;
+
     public bool HasSelection => Categories.Any(c => c.IsSelected && c.IsEnabled);
 
     public string SelectedSummary
@@ -181,12 +212,18 @@ public class CleanerViewModel : BaseViewModel
         string list = string.Join("\n", selected.Select(c =>
             $"      •  {c.Name}  —  {c.SizeDisplay}, {c.FileCount:N0} file(s)"));
 
+        string lockPolicy = ForceLocked
+            ? "Files that are in use will have whatever is holding them closed, and are then removed. " +
+              "A program that refuses to close has its file queued for removal during the next restart. " +
+              "Programs may briefly close and reopen while this happens."
+            : "Files that are in use are skipped, never forced.";
+
         bool confirmed = MessageBox.Show(
             $"Permanently delete files from {selected.Count} categor{(selected.Count == 1 ? "y" : "ies")}:\n\n" +
             $"{list}\n\n" +
             $"Total to remove: {SystemCleanerService.FormatBytes(total)}\n\n" +
-            "Recycle Bin contents cannot be recovered after this. Files that are in use are skipped, " +
-            "never forced. This only affects the listed cache and temporary locations.\n\nContinue?",
+            $"Recycle Bin contents cannot be recovered after this. {lockPolicy}\n\n" +
+            "This only affects the listed cache and temporary locations.\n\nContinue?",
             "Clean now?",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
@@ -199,22 +236,27 @@ public class CleanerViewModel : BaseViewModel
         IsBusy     = true;
         IsScanning = true;
         HasError   = false;
+        LockedNotice = string.Empty;
         StatusMessage = "Cleaning…";
 
         try
         {
+            bool force = ForceLocked;
+
             var outcomes = await Task.Run(
-                () => selected.Select(c => (Item: c, Outcome: _cleaner.Clean(c.Category))).ToList());
+                () => selected.Select(c => (Item: c, Outcome: _cleaner.Clean(c.Category, force))).ToList());
 
             long freed = 0;
-            int  deleted = 0, skipped = 0;
+            int  deleted = 0, skipped = 0, released = 0, queued = 0;
             var  failures = new List<string>();
 
             foreach (var (_, outcome) in outcomes)
             {
-                freed   += outcome.BytesFreed;
-                deleted += outcome.FilesDeleted;
-                skipped += outcome.Skipped;
+                freed    += outcome.BytesFreed;
+                deleted  += outcome.FilesDeleted;
+                skipped  += outcome.Skipped;
+                released += outcome.LockedReleased;
+                queued   += outcome.ScheduledForReboot;
                 if (!outcome.Succeeded && outcome.Error is not null)
                     failures.Add($"{outcome.Category.Name}: {outcome.Error}");
             }
@@ -239,8 +281,12 @@ public class CleanerViewModel : BaseViewModel
                 ErrorMessage = string.Join("\n", failures);
             }
 
+            LockedNotice = DescribeLockWork(released, queued);
+
             StatusMessage = $"Cleaned {deleted:N0} file(s)  ·  {SystemCleanerService.FormatBytes(freed)} freed" +
-                            (skipped > 0 ? $"  ·  {skipped:N0} in use, skipped" : string.Empty) + ".";
+                            (released > 0 ? $"  ·  {released:N0} locked file(s) released" : string.Empty) +
+                            (queued   > 0 ? $"  ·  {queued:N0} queued for the next restart" : string.Empty) +
+                            (skipped  > 0 ? $"  ·  {skipped:N0} could not be removed" : string.Empty) + ".";
         }
         catch (Exception ex)
         {
@@ -260,6 +306,26 @@ public class CleanerViewModel : BaseViewModel
         if (e.PropertyName != nameof(CleanCategoryViewModel.IsSelected)) return;
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(SelectedSummary));
+    }
+
+    /// <summary>
+    /// The line shown after a clean that had to do more than delete: how many
+    /// files were unlocked by closing their holder, and how many are waiting for
+    /// the next restart. Empty when nothing needed either.
+    /// </summary>
+    private static string DescribeLockWork(int released, int queued)
+    {
+        var parts = new List<string>();
+
+        if (released > 0)
+            parts.Add($"{released:N0} file(s) were in use. The program holding them was closed so they " +
+                      "could be removed.");
+
+        if (queued > 0)
+            parts.Add($"{queued:N0} file(s) were still locked by something that must not be interrupted. " +
+                      "Windows will delete them during the next restart.");
+
+        return parts.Count == 0 ? string.Empty : string.Join(" ", parts);
     }
 
     /// <summary>Clears the one-shot success flags so the next clean replays it.</summary>

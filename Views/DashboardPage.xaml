@@ -164,6 +164,83 @@
                 <Setter Property="VerticalAlignment"   Value="Center"/>
             </Style>
 
+            <!-- Restart button, sat beside the uptime figure on its tile.
+
+                 Sized to the metric text it accompanies (30px square, the same
+                 weight as the 20px Metric type) so it reads as part of the
+                 uptime value rather than as a second action on the tile. Amber
+                 is the tile's own accent — the same IconTileOrange ramp the
+                 watermark glyph uses — so hover warms to it instead of importing
+                 a colour from somewhere else. On hover the glyph also turns a
+                 full turn, which is the one gesture that says "restart". -->
+            <Style x:Key="RestartButton" TargetType="Button">
+                <Setter Property="Width"      Value="30"/>
+                <Setter Property="Height"     Value="30"/>
+                <Setter Property="Cursor"     Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid Background="Transparent">
+                                <Border x:Name="Bd"
+                                        CornerRadius="9"
+                                        Background="Transparent"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        SnapsToDevicePixels="True"/>
+
+                                <TextBlock x:Name="Glyph"
+                                           Text="&#xE72C;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Foreground="{TemplateBinding Foreground}"
+                                           RenderTransformOrigin="0.5,0.5">
+                                    <TextBlock.RenderTransform>
+                                        <RotateTransform x:Name="Spin" Angle="0"/>
+                                    </TextBlock.RenderTransform>
+                                </TextBlock>
+                            </Grid>
+
+                            <ControlTemplate.Triggers>
+                                <EventTrigger RoutedEvent="MouseEnter">
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Spin"
+                                                             Storyboard.TargetProperty="Angle"
+                                                             From="0" To="360" Duration="0:0:0.55">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource IconTileOrange}"/>
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="Transparent"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource OnAccentStrongBrush}"/>
+                                </Trigger>
+
+                                <!-- Keyboard focus gets the same visual weight as
+                                     hover, so the button is reachable without a
+                                     mouse. -->
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                </Trigger>
+
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Opacity" Value="0.75"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <!-- Axis tick label for the live charts -->
             <Style x:Key="AxisLabel" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
@@ -513,8 +590,25 @@
 
                                 <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,5,0,0"
                                            Text="Uptime" Style="{StaticResource TextCaption}"/>
-                                <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,5,0,0"
-                                           Text="{Binding Uptime}" Style="{StaticResource TextMetric}"/>
+
+                                <!-- The value and its restart button share a row so
+                                     they stay on one baseline at any width the
+                                     tile is given. -->
+                                <StackPanel Grid.Row="1" Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            Margin="0,5,0,0">
+                                    <TextBlock Text="{Binding Uptime}"
+                                               Style="{StaticResource TextMetric}"
+                                               VerticalAlignment="Center"/>
+                                    <Button x:Name="UptimeRestartButton"
+                                            Style="{StaticResource RestartButton}"
+                                            Margin="10,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Click="OnRestartClick"
+                                            ToolTip="Restart this PC (uptime goes back to zero)"
+                                            AutomationProperties.Name="Restart this PC"
+                                            AutomationProperties.HelpText="Restarts the computer after a confirmation. Uptime returns to zero once Windows is back up."/>
+                                </StackPanel>
 
                                 <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,12,0,0" VerticalAlignment="Bottom">
                                     <TextBlock Text="Since last boot" Style="{StaticResource TextCaption}"/>
