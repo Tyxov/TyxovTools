@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
-using System.Text.Json;
 
 namespace TyxovTools.Services;
 
@@ -10,10 +9,10 @@ namespace TyxovTools.Services;
 /// Asks GitHub whether a newer build than this one has been published, and can
 /// fetch its installer.
 ///
-/// The check is deliberately quiet: a missing network, a rate limit or a repo
-/// with no releases yet all come back as "nothing to report" rather than an
-/// error. About the only thing the rest of the app should ever learn from this
-/// service is either "there is a newer release" or "carry on".
+/// The check is deliberately quiet: a missing network, an unreachable GitHub or
+/// a repo with no releases yet all come back as "nothing to report" rather than
+/// an error. About the only thing the rest of the app should ever learn from
+/// this service is either "there is a newer release" or "carry on".
 /// </summary>
 public sealed class UpdateService
 {
@@ -23,19 +22,29 @@ public sealed class UpdateService
     /// </summary>
     public const string Repo = "Tyxov/TyxovTools";
 
-    private const string LatestApi  = "https://api.github.com/repos/" + Repo + "/releases/latest";
-
-    /// <summary>The page a person can open by hand when the in-app update stalls.</summary>
+    /// <summary>
+    /// The releases page, and also the version probe: GitHub answers it with a
+    /// redirect to the newest tag, which is what this service reads.
+    ///
+    /// It is read for the redirect rather than asked for JSON because the JSON
+    /// endpoint (api.github.com) only serves 60 requests an hour per IP address.
+    /// One machine is fine, but a shared address — a dorm, an office, a campus —
+    /// spends that budget on everyone behind it, and a check that comes back
+    /// empty is indistinguishable from "you are up to date". Reading the
+    /// redirect costs no quota, so the notice keeps arriving.
+    /// </summary>
     public const string LatestPage = "https://github.com/" + Repo + "/releases/latest";
 
     private static readonly HttpClient Http = CreateClient();
 
     private static HttpClient CreateClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            Timeout = TimeSpan.FromSeconds(15),
+        };
         // GitHub answers a request with no User-Agent with 403, so name ourselves.
         client.DefaultRequestHeaders.UserAgent.ParseAdd("TyxovTools-Updater");
-        client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }
 
@@ -48,64 +57,44 @@ public sealed class UpdateService
         Version Version,
         string Tag,
         string AssetName,
-        string DownloadUrl,
-        long SizeBytes);
+        string DownloadUrl);
 
     /// <summary>
     /// Returns the newest release when it is newer than this build, or null when
-    /// this copy is current, the repo has no releases, or the network is out.
+    /// this copy is current, the repo has no releases, or nothing answered.
     /// </summary>
     public async Task<Release?> CheckAsync(CancellationToken token = default)
     {
         try
         {
-            await using var stream = await Http.GetStreamAsync(LatestApi, token);
-            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
-            var root = document.RootElement;
+            using var response = await Http.GetAsync(LatestPage, HttpCompletionOption.ResponseHeadersRead, token);
 
-            string tag = root.TryGetProperty("tag_name", out var tagNode)
-                ? tagNode.GetString() ?? ""
-                : "";
+            // "latest" is a 302 whose Location is the tag page. A repo with no
+            // published release gets a 404 and therefore no Location, which is
+            // exactly the "nothing to report" answer wanted here.
+            string? location = response.Headers.Location?.ToString();
+            if (string.IsNullOrEmpty(location)) return null;
+
+            // https://github.com/Tyxov/TyxovTools/releases/tag/v1.0.1
+            string[] segments = location.TrimEnd('/').Split('/');
+            string tag = segments[^1];
+            string number = tag.TrimStart('v', 'V');
 
             // Tags are usually "v1.0.1"; the version itself is what compares.
-            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var published))
-                return null;
+            if (!Version.TryParse(number, out var published)) return null;
+            if (published.CompareTo(CurrentVersion) <= 0) return null;
 
-            if (published.CompareTo(CurrentVersion) <= 0)
-                return null;
+            // The packager names the wizard after the version inside it, so the
+            // asset URL follows from the tag with no second request to list it.
+            string assetName = $"TyxovTools-Setup-{number}.exe";
+            string downloadUrl = $"https://github.com/{Repo}/releases/download/{tag}/{assetName}";
 
-            // Prefer the setup wizard, but take any attached .exe rather than
-            // reporting nothing.
-            string? url = null;
-            string assetName = "";
-            long size = 0;
-
-            if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var asset in assets.EnumerateArray())
-                {
-                    string name = asset.TryGetProperty("name", out var nameNode)
-                        ? nameNode.GetString() ?? ""
-                        : "";
-
-                    if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
-
-                    url       = asset.TryGetProperty("browser_download_url", out var urlNode) ? urlNode.GetString() : null;
-                    assetName = name;
-                    size      = asset.TryGetProperty("size", out var sizeNode) ? sizeNode.GetInt64() : 0;
-
-                    if (name.Contains("Setup", StringComparison.OrdinalIgnoreCase)) break;
-                }
-            }
-
-            if (string.IsNullOrEmpty(url)) return null;
-
-            return new Release(published, tag, assetName, url, size);
+            return new Release(published, tag, assetName, downloadUrl);
         }
         catch
         {
-            // Offline, rate-limited, no releases published yet. None of it is
-            // worth a dialog, so the caller simply hears nothing.
+            // Offline, GitHub unreachable, no releases published yet. None of it
+            // is worth a dialog, so the caller simply hears nothing.
             return null;
         }
     }
