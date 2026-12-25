@@ -13,6 +13,13 @@ public readonly record struct DownloadProgress(double Percent, string Status);
 /// <summary>Outcome of a single download.</summary>
 public readonly record struct DownloadResult(bool Ok, string FilePath, string Message);
 
+/// <summary>What a queued link should become: an MP3 track or an MP4 video.</summary>
+public enum DownloadKind
+{
+    Audio,
+    Video,
+}
+
 /// <summary>
 /// Saves a YouTube / YouTube Music track to the device as an MP3.
 ///
@@ -131,11 +138,13 @@ public sealed class YouTubeDownloaderService
     }
 
     /// <summary>
-    /// Downloads one track into <paramref name="outputFolder"/>. Returns the
-    /// final file path on success, otherwise a message explaining the failure.
+    /// Downloads one link into <paramref name="outputFolder"/> — an MP3 track
+    /// (<see cref="DownloadKind.Audio"/>) or an MP4 video
+    /// (<see cref="DownloadKind.Video"/>). Returns the final file path on
+    /// success, otherwise a message explaining the failure.
     /// </summary>
     public async Task<DownloadResult> DownloadAsync(
-        string url, string outputFolder,
+        string url, string outputFolder, DownloadKind kind,
         IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
         if (!IsSupportedLink(url))
@@ -168,7 +177,25 @@ public sealed class YouTubeDownloaderService
             "-o", "%(title)s.%(ext)s",
         };
 
-        if (ffmpeg is not null)
+        if (kind == DownloadKind.Video)
+        {
+            if (ffmpeg is not null)
+            {
+                // Best video+audio stream, muxed into an MP4 by ffmpeg.
+                args.AddRange(new[]
+                {
+                    "-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
+                    "--merge-output-format", "mp4",
+                    "--ffmpeg-location", Path.GetDirectoryName(ffmpeg)!,
+                });
+            }
+            else
+            {
+                // No muxer on hand: keep the best single MP4 stream as-is.
+                args.AddRange(new[] { "-f", "b[ext=mp4]/b" });
+            }
+        }
+        else if (ffmpeg is not null)
         {
             args.AddRange(new[]
             {
@@ -198,7 +225,9 @@ public sealed class YouTubeDownloaderService
                         System.Globalization.CultureInfo.InvariantCulture, out double value))
                 {
                     progress?.Report(new DownloadProgress(value,
-                        ffmpeg is null ? "Saving audio" : "Downloading"));
+                        kind == DownloadKind.Video || ffmpeg is not null
+                            ? "Downloading"
+                            : "Saving audio"));
                     return;
                 }
 

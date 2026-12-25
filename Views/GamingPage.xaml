@@ -25,6 +25,14 @@
                 <GradientStop Color="#FF7F1D1D" Offset="1"/>
             </LinearGradientBrush>
 
+            <!-- Video blue: the MP4 tool's own voice, a sibling of the red
+                 audio tile so the pair reads as two modes of one family. -->
+            <LinearGradientBrush x:Key="VideoTint" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FF93C5FD" Offset="0"/>
+                <GradientStop Color="#FF3B82F6" Offset="0.45"/>
+                <GradientStop Color="#FF1E3A8A" Offset="1"/>
+            </LinearGradientBrush>
+
             <!-- Boost panel tints. The app's two voices — molten amber and the
                  violet second voice — laid over the indigo glass, so the boost
                  panel reads as part of the same system instead of a flat slab. -->
@@ -407,6 +415,15 @@
                     Content="&#xE896;"
                     Click="OnDownloaderToggleClick"
                     ToolTip="Download a YouTube / YouTube Music link as MP3"/>
+
+            <!-- MP4 sibling of the audio tile. Shares the same deck, switched
+                 into video mode, so the pair reads as two modes of one tool. -->
+            <Button x:Name="VideoDownloaderButton"
+                    Style="{StaticResource HeaderTileButton}"
+                    Background="{StaticResource VideoTint}"
+                    Content="&#xE714;"
+                    Click="OnVideoDownloaderToggleClick"
+                    ToolTip="Download a YouTube link as MP4"/>
         </StackPanel>
 
         <!-- ═══ Downloader deck ═══════════════════════════════════════════════
@@ -449,12 +466,13 @@
                 <!-- Title and its subtitle stack vertically; sharing one grid
                      cell made the two lines overlap. -->
                 <StackPanel Grid.Row="0" Orientation="Horizontal">
-                    <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                    <TextBlock x:Name="DownloaderGlyph"
+                               Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="15"
                                Foreground="{StaticResource IconTileRed}"
                                VerticalAlignment="Top" Margin="0,3,0,0"/>
                     <StackPanel Margin="11,0,0,0">
-                        <TextBlock Text="Music downloader" Style="{StaticResource TextHeading2}"/>
-                        <TextBlock Text="Paste a YouTube or YouTube Music link"
+                        <TextBlock x:Name="DownloaderTitle" Text="Music downloader" Style="{StaticResource TextHeading2}"/>
+                        <TextBlock x:Name="DownloaderSubtitle" Text="Paste a YouTube or YouTube Music link"
                                    Style="{StaticResource TextCaption}"
                                    Margin="0,3,0,0"/>
                     </StackPanel>
@@ -597,8 +615,8 @@
                             Padding="18,10"
                             Click="OnDownloadClick">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE896;" Style="{StaticResource ButtonIcon}"/>
-                            <TextBlock Text="Download MP3"/>
+                            <TextBlock x:Name="DownloadActionGlyph" Text="&#xE896;" Style="{StaticResource ButtonIcon}"/>
+                            <TextBlock x:Name="DownloadActionLabel" Text="Download MP3"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="CancelDownloadButton"

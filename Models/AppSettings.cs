@@ -97,8 +97,11 @@ public sealed class AppSettings
     /// <summary>Folder the music island plays local media (MP4 etc.) from.</summary>
     public string MusicFolder { get; set; } = "";
 
-    /// <summary>Folder the YouTube downloader saves tracks into.</summary>
+    /// <summary>Folder the YouTube downloader saves music tracks into.</summary>
     public string DownloadFolder { get; set; } = "";
+
+    /// <summary>Folder the YouTube downloader saves videos (MP4) into.</summary>
+    public string VideoDownloadFolder { get; set; } = "";
 
     // ── Compressor ───────────────────────────────────────────────────────────
 
@@ -152,6 +155,7 @@ public sealed class AppSettings
 
         MusicFolder = MusicFolder,
         DownloadFolder = DownloadFolder,
+        VideoDownloadFolder = VideoDownloadFolder,
 
         CompressorAlgorithm         = CompressorAlgorithm,
         CompressorRecompressByDefault = CompressorRecompressByDefault,

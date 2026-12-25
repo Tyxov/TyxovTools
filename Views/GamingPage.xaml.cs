@@ -20,13 +20,14 @@ public partial class GamingPage : Page
     private CancellationTokenSource? _downloadCts;
     private bool _pumpRunning;
     private bool _deckOpen;
+    private DownloadKind _deckKind = DownloadKind.Audio;
 
     public GamingPage()
     {
         InitializeComponent();
 
         DownloadQueue.ItemsSource = _queue;
-        DownloadFolderText.Text = DownloadFolder;
+        DownloadFolderText.Text = DownloadFolderFor(_deckKind);
         Unloaded += (_, _) => _downloadCts?.Cancel();
 
         // The loader is a self-starting flipbook, but it is hidden until a game
@@ -69,21 +70,69 @@ public partial class GamingPage : Page
 
     // ── Downloader deck ─────────────────────────────────────────────────────
 
-    /// <summary>Where tracks land: the remembered folder, else the Music library.</summary>
-    private string DownloadFolder
+    /// <summary>
+    /// Where a link lands: the remembered folder for that kind, else its own
+    /// sub-folder under the Windows media library — music under
+    /// Music\TyxovMusicDownloads, video under Videos\TyxovVideoDownloads.
+    /// </summary>
+    private string DownloadFolderFor(DownloadKind kind)
     {
-        get
-        {
-            var saved = SettingsService.Current.DownloadFolder;
-            if (!string.IsNullOrWhiteSpace(saved))
-                return saved;
+        var settings = SettingsService.Current;
+        string saved = kind == DownloadKind.Video
+            ? settings.VideoDownloadFolder
+            : settings.DownloadFolder;
 
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
-        }
+        if (!string.IsNullOrWhiteSpace(saved))
+            return saved;
+
+        return kind == DownloadKind.Video
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+                           "TyxovVideoDownloads")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
+                           "TyxovMusicDownloads");
     }
 
-    private void OnDownloaderToggleClick(object sender, RoutedEventArgs e) => SetDeck(!_deckOpen);
+    private void OnDownloaderToggleClick(object sender, RoutedEventArgs e) => ToggleDeck(DownloadKind.Audio);
+
+    private void OnVideoDownloaderToggleClick(object sender, RoutedEventArgs e) => ToggleDeck(DownloadKind.Video);
+
+    /// <summary>
+    /// One deck serves both tools. Pressing the same tile again folds it shut;
+    /// pressing the other tile switches the deck between MP3 and MP4 and keeps
+    /// it open, so the header pair behaves like one control with two modes.
+    /// </summary>
+    private void ToggleDeck(DownloadKind kind)
+    {
+        if (_deckOpen && _deckKind == kind)
+        {
+            SetDeck(false);
+            return;
+        }
+
+        _deckKind = kind;
+        SetDeck(true);
+    }
+
+    /// <summary>Retitles the deck for the MP3 or MP4 tool.</summary>
+    private void ApplyDeckKind()
+    {
+        bool video = _deckKind == DownloadKind.Video;
+
+        DownloaderTitle.Text    = video ? "Video downloader" : "Music downloader";
+        DownloaderSubtitle.Text = video
+            ? "Paste a YouTube link to save as MP4"
+            : "Paste a YouTube or YouTube Music link";
+        DownloadActionLabel.Text = video ? "Download MP4" : "Download MP3";
+
+        string glyph = video ? "\uE714" : "\uE896";
+        DownloaderGlyph.Text     = glyph;
+        DownloadActionGlyph.Text = glyph;
+
+        if (TryFindResource(video ? "IconTileBlue" : "IconTileRed") is Brush brush)
+            DownloaderGlyph.Foreground = brush;
+
+        DownloadFolderText.Text = DownloadFolderFor(_deckKind);
+    }
 
     /// <summary>
     /// Drops the deck out of the header, or tucks it back. Two motions at once
@@ -98,7 +147,10 @@ public partial class GamingPage : Page
         double seconds = open ? 0.28 : 0.2;
 
         if (open)
+        {
+            ApplyDeckKind();
             DownloaderPanel.Visibility = Visibility.Visible;
+        }
 
         var fade = new DoubleAnimation(open ? 1 : 0, TimeSpan.FromSeconds(seconds))
         {
@@ -135,13 +187,15 @@ public partial class GamingPage : Page
             return;
         }
 
-        _queue.Add(new DownloadItemViewModel(url));
+        _queue.Add(new DownloadItemViewModel(url, _deckKind));
         DownloadQueueGroup.Visibility = Visibility.Visible;
 
         DownloadLinkBox.Clear();
         DownloadLinkBox.Focus();
 
-        ShowStatus("Queued — paste another link any time.");
+        ShowStatus(_deckKind == DownloadKind.Video
+            ? "Queued for MP4 — paste another link any time."
+            : "Queued — paste another link any time.");
 
         _ = PumpQueueAsync();
     }
@@ -189,7 +243,7 @@ public partial class GamingPage : Page
                 });
 
                 var result = await _downloader.DownloadAsync(
-                    item.Url, DownloadFolder, progress, _downloadCts.Token);
+                    item.Url, DownloadFolderFor(item.Kind), item.Kind, progress, _downloadCts.Token);
 
                 if (result.Ok)
                 {
@@ -246,13 +300,17 @@ public partial class GamingPage : Page
 
     private void OnChangeDownloadFolderClick(object sender, RoutedEventArgs e)
     {
+        string current = DownloadFolderFor(_deckKind);
+
         var dialog = new OpenFolderDialog
         {
-            Title = "Choose where downloaded tracks are saved",
+            Title = _deckKind == DownloadKind.Video
+                ? "Choose where downloaded videos are saved"
+                : "Choose where downloaded tracks are saved",
         };
 
-        if (Directory.Exists(DownloadFolder))
-            dialog.InitialDirectory = DownloadFolder;
+        if (Directory.Exists(current))
+            dialog.InitialDirectory = current;
 
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
 
@@ -260,7 +318,11 @@ public partial class GamingPage : Page
         if (string.IsNullOrWhiteSpace(folder)) return;
 
         var settings = SettingsService.Current;
-        settings.DownloadFolder = folder;
+        if (_deckKind == DownloadKind.Video)
+            settings.VideoDownloadFolder = folder;
+        else
+            settings.DownloadFolder = folder;
+
         SettingsService.Instance.Save(settings, out _);
 
         DownloadFolderText.Text = folder;
@@ -270,7 +332,7 @@ public partial class GamingPage : Page
     {
         try
         {
-            string folder = DownloadFolder;
+            string folder = DownloadFolderFor(_deckKind);
             if (Directory.Exists(folder))
                 Process.Start(new ProcessStartInfo("explorer.exe", folder) { UseShellExecute = true });
         }

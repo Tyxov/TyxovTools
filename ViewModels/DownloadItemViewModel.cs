@@ -1,3 +1,5 @@
+using TyxovTools.Services;
+
 namespace TyxovTools.ViewModels;
 
 /// <summary>Where one queued link is in its life.</summary>
@@ -10,9 +12,9 @@ public enum DownloadState
 }
 
 /// <summary>
-/// One row of the music downloader's queue. The deck keeps a list of these so
-/// another link can be pasted while the current one is still downloading; the
-/// page drains the list one at a time.
+/// One row of a downloader queue. The deck keeps a list of these so another
+/// link can be pasted while the current one is still downloading; the page
+/// drains the list one at a time.
 /// </summary>
 public sealed class DownloadItemViewModel : BaseViewModel
 {
@@ -20,10 +22,17 @@ public sealed class DownloadItemViewModel : BaseViewModel
     private double _percent;
     private string _message = "Waiting";
 
-    public DownloadItemViewModel(string url) => Url = url;
+    public DownloadItemViewModel(string url, DownloadKind kind = DownloadKind.Audio)
+    {
+        Url = url;
+        Kind = kind;
+    }
 
     /// <summary>The full link, used when the download starts.</summary>
     public string Url { get; }
+
+    /// <summary>Whether this row becomes an MP3 track or an MP4 video.</summary>
+    public DownloadKind Kind { get; }
 
     /// <summary>Shortened link, so a long YouTube URL never stretches the row.</summary>
     public string Display

@@ -78,6 +78,26 @@ public partial class GameOverlayWindow : Window
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
+    // ── Escape hatch for click-through ──────────────────────────────────────
+    // A click-through panel swallows the very click that would turn it off
+    // again, so it needs a way back that does not go through the window: a
+    // system-wide hotkey. Ctrl+Alt+H flips the flag from anywhere, even while
+    // a full-screen game owns the pointer.
+
+    private const int    WM_HOTKEY    = 0x0312;
+    private const int    HotKeyId     = 0x7A51;
+    private const uint   ModAlt       = 0x0001;
+    private const uint   ModControl   = 0x0002;
+    private const uint   VkH          = 0x48;
+
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    private IntPtr _hwnd;
+
     // ── Live readings ───────────────────────────────────────────────────────
 
     private readonly PerformanceService _perf = new();
@@ -92,6 +112,7 @@ public partial class GameOverlayWindow : Window
     private bool _dormant;
     private bool _ready;
     private bool _clickThrough;
+    private bool _clickThroughWanted;
     private double _scale = 1.0;
 
     private GameOverlayWindow()
@@ -217,6 +238,8 @@ public partial class GameOverlayWindow : Window
         // Clicking the plate (but not the deck or a control) toggles the deck.
         Root.PreviewMouseLeftButtonDown += OnPanelClick;
 
+        RegisterClickThroughHotKey();
+
         _ready = true;
 
         await _perf.StartAsync();
@@ -225,6 +248,13 @@ public partial class GameOverlayWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        if (_hwnd != IntPtr.Zero)
+        {
+            UnregisterHotKey(_hwnd, HotKeyId);
+            HwndSource.FromHwnd(_hwnd)?.RemoveHook(WndProc);
+            _hwnd = IntPtr.Zero;
+        }
+
         _perf.SampleUpdated -= OnPerf;
         _fps.SampleUpdated -= OnFps;
 
@@ -310,7 +340,10 @@ public partial class GameOverlayWindow : Window
         if (hud.StartWithWindows != StartupRegistrationService.IsEnabled())
             StartupRegistrationService.Apply(hud.StartWithWindows);
 
-        ApplyClickThrough(hud.ClickThrough);
+        // Click-through is held off while the deck is open, so the panel that
+        // owns the toggle can always be operated.
+        _clickThroughWanted = hud.ClickThrough;
+        ApplyClickThrough(_clickThroughWanted && !_deckOpen);
     }
 
     /// <summary>Re-anchors the bar along the work area for Left / Center / Right.</summary>
@@ -341,6 +374,54 @@ public partial class GameOverlayWindow : Window
         style = on ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT;
         SetWindowLong(hwnd, GWL_EXSTYLE, style);
         _clickThrough = on;
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // Click-through escape hatch (Ctrl+Alt+H)
+    // ═════════════════════════════════════════════════════════════════════════
+
+    /// <summary>Hooks the window and claims the global click-through hotkey.</summary>
+    private void RegisterClickThroughHotKey()
+    {
+        _hwnd = new WindowInteropHelper(this).Handle;
+        if (_hwnd == IntPtr.Zero) return;
+
+        HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
+        RegisterHotKey(_hwnd, HotKeyId, ModControl | ModAlt, VkH);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_HOTKEY && wParam.ToInt32() == HotKeyId)
+        {
+            ToggleClickThrough();
+            handled = true;
+        }
+
+        return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// Flips click-through from outside the window. This is the one control
+    /// that cannot live inside a click-through panel: once the flag is on, no
+    /// click reaches the deck to turn it back off, so it hangs off Ctrl+Alt+H.
+    /// </summary>
+    private void ToggleClickThrough()
+    {
+        var settings = SettingsService.Current;
+        settings.Hud.ClickThrough = !settings.Hud.ClickThrough;
+        SettingsService.Instance.Save(settings, out _);
+
+        // A hotkey press is an explicit "give me the HUD back", so bring it
+        // into view and never leave it behind the click-through flag.
+        WakeIfDormant();
+        _clickThroughWanted = settings.Hud.ClickThrough;
+        ApplyClickThrough(_clickThroughWanted && !_deckOpen);
+
+        Deck.Reload();
+        Deck.SetStatus(settings.Hud.ClickThrough
+            ? "Click-through on — press Ctrl+Alt+H to take clicks back."
+            : "Click-through off — the HUD takes clicks again.");
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -409,6 +490,10 @@ public partial class GameOverlayWindow : Window
     private void SetDeck(bool open)
     {
         _deckOpen = open;
+
+        // While the deck is open the panel must swallow clicks so the controls
+        // can be used; the stored click-through preference resumes once it folds.
+        ApplyClickThrough(!open && _clickThroughWanted);
 
         if (open)
         {

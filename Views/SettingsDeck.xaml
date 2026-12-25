@@ -648,6 +648,7 @@
 
                         <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal">
                             <ToggleButton x:Name="ToggleClickThrough" Style="{StaticResource DeckToggle}"
+                                          ToolTip="Let the pointer pass through the bar. Press Ctrl+Alt+H to take clicks back."
                                           Click="OnClickThroughToggled"/>
                             <TextBlock Text="Click-through" Style="{StaticResource DeckToggleLabel}"/>
                         </StackPanel>
